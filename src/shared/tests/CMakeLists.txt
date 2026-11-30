@@ -149,6 +149,18 @@ target_link_libraries(shared_coap_dtls_client_tests PRIVATE
 )
 gtest_discover_tests(shared_coap_dtls_client_tests)
 
+# --- PostgreSQLDatabase without a reachable database ---
+add_executable(shared_postgresql_database_tests
+    test_postgresql_database.cpp
+)
+target_link_libraries(shared_postgresql_database_tests PRIVATE
+    rdws_shared_database
+    rdws_shared_config
+    gtest_main
+    gtest
+)
+gtest_discover_tests(shared_postgresql_database_tests)
+
 # --- PskCache: what the CoAP servers' handshake callback reads ---
 add_executable(shared_psk_cache_tests
     test_psk_cache.cpp

@@ -114,12 +114,25 @@ size_t PostgreSQLResultSet::getRowCount() {
 
 // PostgreSQLDatabase Implementation
 
+// A database that isn't up yet doesn't fail the construction: a service holds this as a member,
+// and the exception aborted it into a restart loop when Postgres came up after it (2026-11-26, a
+// Docker restart on QA). The connection opens here when it can, and otherwise on first use
+// (ensureConnection), whose failure is that call's error.
 PostgreSQLDatabase::PostgreSQLDatabase() {
-  PostgreSQLDatabase::connect();
+  tryConnect();
 }
 
 PostgreSQLDatabase::PostgreSQLDatabase(Config dbConfig) : config(std::move(dbConfig)) {
-  PostgreSQLDatabase::connect();
+  tryConnect();
+}
+
+void PostgreSQLDatabase::tryConnect() {
+  try {
+    PostgreSQLDatabase::connect();
+  } catch (const DatabaseError&) {
+    // lastError says why; the next operation tries again
+    connection.reset();
+  }
 }
 
 PostgreSQLDatabase::~PostgreSQLDatabase() {

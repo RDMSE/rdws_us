@@ -78,6 +78,7 @@ public:
 
 private:
   void ensureConnection();
+  void tryConnect();
 };
 
 } // namespace rdws::database

@@ -38,6 +38,10 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   `ota` ainda ([RDWS-248]).
 
 ### Corrigido
+- Os serviços não caem mais quando o Postgres sobe depois deles (o Docker do host reiniciando, por
+  exemplo): a conexão com o banco não é mais exigida na construção, e abre no primeiro uso. Antes,
+  seis serviços abortavam e o Docker os reiniciava; agora respondem erro até o banco voltar. O
+  simulador espera o banco na subida ([RDWS-252]).
 - Ingestão: durante um handshake, a `libcoap` podia ler a PSK de um cache que o refresh periódico
   acabara de apagar (janela de microssegundos, sem ocorrência conhecida), e uma credencial com hex
   inválido derrubava o processo. O cache virou a classe compartilhada `rdws::coap::PskCache`, com um
@@ -274,3 +278,4 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-241]: https://github.com/RDMSE/rdws_us/issues/241
 [RDWS-244]: https://github.com/RDMSE/rdws_us/issues/244
 [RDWS-248]: https://github.com/RDMSE/rdws_us/issues/248
+[RDWS-252]: https://github.com/RDMSE/rdws_us/issues/252
