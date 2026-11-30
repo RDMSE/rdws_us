@@ -14,6 +14,7 @@
 #include "../../shared/repository/SensorRepository.h"
 #include "../../shared/service/SensorService.h"
 #include "../../shared/service/client/DeviceServiceClient.h"
+#include "../../shared/utils/delete_handler.h"
 #include "../../shared/utils/json_helper.h"
 #include "../../shared/utils/lambda_params_helper.h"
 #include "../../shared/utils/capability_router.h"
@@ -137,7 +138,10 @@ private:
             {"sensor.get", handleGet},
             {"sensor.create", handleCreate},
             {"sensor.update", handleUpdate},
-            {"sensor.delete", handleDelete},
+            {"sensor.delete",
+             [this](const rdws::utils::CapabilityContext& ctx, rdws::sensor::SensorService&) {
+               return rdws::utils::handleDeleteWithPreview(ctx, db_, DeletionScope::Sensor, "Sensor");
+             }},
             {"sensor.list_owners", handleListOwners},
             {"sensor.ref", handleRef},
         };
@@ -298,23 +302,6 @@ private:
     return result.isSuccess()
                ? ResponseHelper::returnSuccessDoc()
                : ResponseHelper::returnErrorDoc(result.getErrorMessage(), result.getStatusCode());
-  }
-
-  static rapidjson::Document handleDelete(const rdws::utils::CapabilityContext& ctx,
-                                          rdws::sensor::SensorService& svc) {
-    const auto& req = ctx.request;
-    const std::string id = rdws::utils::LambdaParamsHelper::getPathParam(req, "id");
-    if (id.empty()) {
-      return ResponseHelper::returnErrorDoc("Missing path parameter: id", 400);
-    }
-    if (!isUuid(id)) {
-      return ResponseHelper::returnErrorDoc("Invalid path parameter: id must be a UUID", 400);
-    }
-
-    auto t = ctx.profiler.scoped("db.query");
-    const bool found = svc.remove(id);
-    return found ? ResponseHelper::returnSuccessDoc(204)
-                 : ResponseHelper::returnErrorDoc("Sensor not found", 404);
   }
 
   // Internal: both ids of a sensor (and of its device), by the internal "id" or by "public_id".

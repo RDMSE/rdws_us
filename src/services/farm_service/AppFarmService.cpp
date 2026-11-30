@@ -11,6 +11,7 @@
 #include "../../shared/database/postgresql_database.h"
 #include "../../shared/repository/FarmRepository.h"
 #include "../../shared/service/FarmService.h"
+#include "../../shared/utils/delete_handler.h"
 #include "../../shared/utils/json_helper.h"
 #include "../../shared/utils/lambda_params_helper.h"
 #include "../../shared/utils/capability_router.h"
@@ -143,7 +144,10 @@ private:
             {"farm.get",    handleGet},
             {"farm.create", handleCreate},
             {"farm.update", handleUpdate},
-            {"farm.delete", handleDelete},
+            {"farm.delete",
+             [this](const rdws::utils::CapabilityContext& ctx, rdws::farm::FarmService&) {
+               return rdws::utils::handleDeleteWithPreview(ctx, db_, DeletionScope::Farm, "Farm");
+             }},
             {"farm.ref",    handleRef},
         };
 
@@ -258,23 +262,6 @@ private:
     return result.isSuccess()
                ? ResponseHelper::returnSuccessDoc()
                : ResponseHelper::returnErrorDoc(result.getErrorMessage(), result.getStatusCode());
-  }
-
-  static rapidjson::Document handleDelete(const rdws::utils::CapabilityContext& ctx,
-                                          rdws::farm::FarmService& svc) {
-    const auto& req = ctx.request;
-    const std::string id = rdws::utils::LambdaParamsHelper::getPathParam(req, "id");
-    if (id.empty()) {
-      return ResponseHelper::returnErrorDoc("Missing path parameter: id", 400);
-    }
-    if (!isUuid(id)) {
-      return ResponseHelper::returnErrorDoc("Invalid path parameter: id must be a UUID", 400);
-    }
-
-    auto t = ctx.profiler.scoped("db.query");
-    const bool found = svc.remove(id);
-    return found ? ResponseHelper::returnSuccessDoc(204)
-                 : ResponseHelper::returnErrorDoc("Farm not found", 404);
   }
 
   // Internal: both ids of a farm, looked up by the internal "id" or by "public_id". Other

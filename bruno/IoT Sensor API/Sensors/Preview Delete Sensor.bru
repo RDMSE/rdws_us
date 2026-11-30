@@ -1,0 +1,23 @@
+meta {
+  name: Preview Delete Sensor
+  type: http
+  seq: 6
+}
+
+delete {
+  url: {{baseUrl}}/sensors/:sensId
+  body: none
+  auth: bearer
+}
+
+params:path {
+  sensId: 
+}
+
+auth:bearer {
+  token: {{jwtToken}}
+}
+
+docs {
+  Deletes nothing: says what "Delete Sensor" would take with it (counts). Any authenticated user.
+}

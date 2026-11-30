@@ -18,6 +18,21 @@ Cada recurso é um microserviço independente que se conecta ao gateway pelo soc
 
 ---
 
+### Deletes com prévia (RDWS-251)
+
+Os quatro deletes (fazenda, campo, device, sensor) apagam em cascata tudo o que está abaixo: campos,
+devices, sensores, leituras, telemetria, credenciais, config e firmware (e os derivados do
+rdws_enviro). Por isso, **sem `?preview=false` nada é apagado**: a resposta diz o que iria junto.
+
+- `DELETE /devices/{id}` ou `?preview=true`: `200` com `{"preview": true, "deleted": false,
+  "counts": {...}}`. Qualquer usuário autenticado.
+- `DELETE /devices/{id}?preview=false`: apaga, e responde o mesmo com `"deleted": true` e o que foi
+  junto. **Só admin** (`403` para os outros), até haver dono de fazenda. Vai para o log com quem pediu.
+- `preview` com outro valor: `400`, nada apagado. Id inexistente: `404`.
+- `counts` traz só os níveis abaixo da entidade: `fields`, `devices`, `sensors`, `readings`,
+  `telemetry`. A contagem e o delete acontecem na mesma transação, com a entidade e os devices e
+  sensores abaixo dela travados: nenhuma leitura entra entre uma e outro.
+
 ### FarmService
 
 | Método   | Path          | Capability      | Descrição                 |
@@ -26,7 +41,7 @@ Cada recurso é um microserviço independente que se conecta ao gateway pelo soc
 | GET      | /farms/{id}   | farm.get        | Busca fazenda por id      |
 | POST     | /farms        | farm.create     | Cria nova fazenda         |
 | PUT      | /farms/{id}   | farm.update     | Atualiza fazenda          |
-| DELETE   | /farms/{id}   | farm.delete     | Remove fazenda            |
+| DELETE   | /farms/{id} | farm.delete | Prévia do que vai junto; `?preview=false` remove (admin) |
 
 ### FieldService
 
@@ -36,7 +51,7 @@ Cada recurso é um microserviço independente que se conecta ao gateway pelo soc
 | GET      | /fields/{id}   | field.get      | Busca campo por id              |
 | POST     | /fields        | field.create   | Cria novo campo                 |
 | PUT      | /fields/{id}   | field.update   | Atualiza campo                  |
-| DELETE   | /fields/{id}   | field.delete   | Remove campo                    |
+| DELETE   | /fields/{id} | field.delete | Prévia do que vai junto; `?preview=false` remove (admin) |
 
 ### DeviceService
 
@@ -46,7 +61,7 @@ Cada recurso é um microserviço independente que se conecta ao gateway pelo soc
 | GET      | /devices/{id}    | device.get       | Busca device por id               |
 | POST     | /devices         | device.create    | Registra novo device              |
 | PUT      | /devices/{id}    | device.update    | Atualiza device                   |
-| DELETE   | /devices/{id}    | device.delete    | Remove device                     |
+| DELETE   | /devices/{id} | device.delete | Prévia do que vai junto; `?preview=false` remove (admin) |
 
 #### ✅ Rotação e revogação de credencial via REST (2026-10-05)
 
@@ -103,7 +118,7 @@ apareceu num log de debug em 2026-10-02 e ficou sem rotação por falta dessa ro
 | GET      | /sensors/{id}    | sensor.get       | Busca sensor por id                 |
 | POST     | /sensors         | sensor.create    | Registra novo sensor                |
 | PUT      | /sensors/{id}    | sensor.update    | Atualiza sensor                     |
-| DELETE   | /sensors/{id}    | sensor.delete    | Remove sensor                       |
+| DELETE   | /sensors/{id} | sensor.delete | Prévia do que vai junto; `?preview=false` remove (admin) |
 
 ### SensorReadingService *(somente leitura — append-only)*
 

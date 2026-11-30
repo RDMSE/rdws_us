@@ -5,9 +5,13 @@ meta {
 }
 
 delete {
-  url: {{baseUrl}}/devices/:devId
+  url: {{baseUrl}}/devices/:devId?preview=false
   body: none
   auth: bearer
+}
+
+params:query {
+  preview: false
 }
 
 params:path {
@@ -16,4 +20,8 @@ params:path {
 
 auth:bearer {
   token: {{jwtToken}}
+}
+
+docs {
+  Deletes, with everything below it (cascade). Admin only. Run "Preview Delete Device" first to see what goes.
 }

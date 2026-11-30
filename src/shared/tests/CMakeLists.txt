@@ -161,6 +161,16 @@ target_link_libraries(shared_postgresql_database_tests PRIVATE
 )
 gtest_discover_tests(shared_postgresql_database_tests)
 
+add_executable(shared_deletion_tests
+    test_deletion.cpp
+)
+target_link_libraries(shared_deletion_tests PRIVATE
+    rdws_shared_database
+    gtest_main
+    gtest
+)
+gtest_discover_tests(shared_deletion_tests)
+
 # --- PskCache: what the CoAP servers' handshake callback reads ---
 add_executable(shared_psk_cache_tests
     test_psk_cache.cpp

@@ -195,6 +195,8 @@ add_library(rdws_shared_database
     database/postgresql_database.cpp
     database/postgresql_database.h
     database/idatabase.h
+    database/deletion.cpp
+    database/deletion.h
 )
 
 target_include_directories(rdws_shared_database PUBLIC

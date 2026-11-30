@@ -37,6 +37,13 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   `firmware.offer`); a config pendente vai antes, e a oferta no ciclo seguinte. Nenhum firmware declara
   `ota` ainda ([RDWS-248]).
 
+### API
+- **`apiVersion` 3.** Os deletes de fazenda, campo, device e sensor apagam em cascata, e agora **só
+  apagam com `?preview=false`**. Sem o parâmetro (ou com `true`), respondem `200` com o que iria
+  junto (`counts`: campos, devices, sensores, leituras, telemetria) e não mudam nada. O delete real
+  passa a exigir admin e vai para o log com quem pediu e as contagens. Um cliente que apagava com
+  `DELETE` simples precisa acrescentar `?preview=false` ([RDWS-251]).
+
 ### Corrigido
 - Os serviços não caem mais quando o Postgres sobe depois deles (o Docker do host reiniciando, por
   exemplo): a conexão com o banco não é mais exigida na construção, e abre no primeiro uso. Antes,
@@ -278,4 +285,5 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-241]: https://github.com/RDMSE/rdws_us/issues/241
 [RDWS-244]: https://github.com/RDMSE/rdws_us/issues/244
 [RDWS-248]: https://github.com/RDMSE/rdws_us/issues/248
+[RDWS-251]: https://github.com/RDMSE/rdws_us/issues/251
 [RDWS-252]: https://github.com/RDMSE/rdws_us/issues/252

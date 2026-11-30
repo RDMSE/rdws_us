@@ -1,0 +1,23 @@
+meta {
+  name: Preview Delete Device
+  type: http
+  seq: 10
+}
+
+delete {
+  url: {{baseUrl}}/devices/:devId
+  body: none
+  auth: bearer
+}
+
+params:path {
+  devId: {{deviceId}}
+}
+
+auth:bearer {
+  token: {{jwtToken}}
+}
+
+docs {
+  Deletes nothing: says what "Delete Device" would take with it (counts). Any authenticated user.
+}

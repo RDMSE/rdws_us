@@ -23,6 +23,7 @@
 #include "../../shared/service/DeviceCredentialService.h"
 #include "../../shared/service/DeviceService.h"
 #include "../../shared/service/client/FieldServiceClient.h"
+#include "../../shared/utils/delete_handler.h"
 #include "../../shared/utils/authorization.h"
 #include "../../shared/utils/capability_router.h"
 #include "../../shared/utils/json_helper.h"
@@ -223,7 +224,10 @@ public:
         {"device.update", handleUpdate},
         {"device.update_location", handleUpdateLocation},
         {"device.diagnostics", handleDiagnostics},
-        {"device.delete", handleDelete},
+        {"device.delete",
+             [this](const rdws::utils::CapabilityContext& ctx, rdws::device::DeviceService&) {
+               return rdws::utils::handleDeleteWithPreview(ctx, db_, DeletionScope::Device, "Device");
+             }},
         {"device.ref", handleRef},
     };
     credentialHandlers_ = {
@@ -524,24 +528,6 @@ private:
     const auto result = svc.updateLocation(*deviceId, *locationWkt);
     return result.isSuccess()
                ? ResponseHelper::returnSuccessDoc()
-               : ResponseHelper::returnErrorDoc(result.getErrorMessage(), result.getStatusCode());
-  }
-
-  static rapidjson::Document handleDelete(const rdws::utils::CapabilityContext& ctx,
-                                          rdws::device::DeviceService& svc) {
-    const auto& req = ctx.request;
-    const std::string id = rdws::utils::LambdaParamsHelper::getPathParam(req, "id");
-    if (id.empty()) {
-      return ResponseHelper::returnErrorDoc("Missing path parameter: id", 400);
-    }
-    if (!isUuid(id)) {
-      return ResponseHelper::returnErrorDoc("Invalid path parameter: id must be a UUID", 400);
-    }
-
-    auto t = ctx.profiler.scoped("db.query");
-    const auto result = svc.remove(id);
-    return result.isSuccess()
-               ? ResponseHelper::returnSuccessDoc(204)
                : ResponseHelper::returnErrorDoc(result.getErrorMessage(), result.getStatusCode());
   }
 
