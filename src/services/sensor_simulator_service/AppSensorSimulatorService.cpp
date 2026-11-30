@@ -154,17 +154,39 @@ public:
         dataDir_(std::move(dataDir)), httpControlPort_(httpControlPort), deviceRepo_(db_),
         deviceConfigRepo_(db_) {}
 
-  bool initialize() {
-    db_.connect();
+  // The device's simulated sensors, once the database answers; nullopt if stopped while waiting.
+  // The database may come up after this container (a restart of the host's Docker): waiting beats
+  // aborting into a restart loop.
+  std::optional<std::vector<rdws::device::SimulatedSensor>> waitForSensors() {
+    for (int wait = 1;; wait = std::min(wait * 2, kMaxDatabaseWaitSec)) {
+      try {
+        return deviceRepo_.findSimulatedSensorsByDeviceId(deviceId_);
+      } catch (const std::exception& e) {
+        logger::warn("Database not reachable yet, waiting",
+                     "device_id=" + deviceId_ + " retry_in_s=" + std::to_string(wait) + " " +
+                         e.what());
+      }
+      for (int i = 0; i < wait; ++i) {
+        if (stopRequested_.load()) {
+          return std::nullopt;
+        }
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+      }
+    }
+  }
 
-    const auto sensors = deviceRepo_.findSimulatedSensorsByDeviceId(deviceId_);
-    if (sensors.empty()) {
+  bool initialize() {
+    const auto sensors = waitForSensors();
+    if (!sensors) {
+      return false; // stopped while waiting
+    }
+    if (sensors->empty()) {
       logger::error("No simulated sensors found for device",
                     "device_id=" + deviceId_ +
                         " (device must exist with is_simulated=true and have sensors)");
       return false;
     }
-    sensors_ = sensors;
+    sensors_ = *sensors;
 
     std::filesystem::create_directories(dataDir_);
 
@@ -200,6 +222,7 @@ public:
   }
 
   void shutdown() {
+    stopRequested_.store(true);
     running_.store(false);
     httpServer_.stop(); // no new /trigger requests can arrive after this returns
     if (generationThread_.joinable()) generationThread_.join();
@@ -238,6 +261,8 @@ private:
   httplib::Server httpServer_;
 
   std::atomic<bool> running_{false};
+  std::atomic<bool> stopRequested_{false}; // also while initialize() waits for the database
+  static constexpr int kMaxDatabaseWaitSec = 30;
 
   // Manual /trigger threads (setupHttpControl below) — tracked so shutdown() can join
   // them instead of detaching, which would let transmitNow() outlive this object.
