@@ -2,6 +2,11 @@
 # (Plano_Telemetria.md, D10 / Fase 3). Each rule sends to the Telegram contact point of
 # contact_points.yml by itself (notification_settings), without touching the notification policy
 # tree.
+#
+# When a rule's query fails (the database restarting, say), Grafana fires its own alert for it
+# (alertname DatasourceError, the reason in the Error annotation), without the query's labels or a
+# value. The summaries tell it by the missing `device` label (alertname can't: Grafana adds it after
+# rendering the annotations), or the message would read "[no value] is silent".
 apiVersion: 1
 
 groups:
@@ -57,10 +62,13 @@ groups:
         notification_settings:
           receiver: rdws-fleet-telegram
         annotations:
-          summary: "{{ $labels.device }} is silent"
+          summary: >-
+            {{ if $labels.device }}{{ $labels.device }} is silent{{ else }}"Silent station"
+            couldn't query the database, so silent stations aren't checked until it can{{ end }}
           description: >-
-            Nothing arrived from {{ $labels.device }} for {{ printf "%.1f" $values.A.Value }}x
-            its expected uplink interval (more than 3x means silent; see device_liveness).
+            {{ if $labels.device }}Nothing arrived from {{ $labels.device }} for
+            {{ printf "%.1f" $values.A.Value }}x its expected uplink interval (more than 3x means
+            silent; see device_liveness).{{ end }}
 
       # One alert instance per station: fires when it crashed 3 or more times in 6 h. Since
       # 2026-11-05 a station restarts by itself after a crash, so a crash loop never makes it
@@ -109,8 +117,10 @@ groups:
         notification_settings:
           receiver: rdws-fleet-telegram
         annotations:
-          summary: "{{ $labels.device }} is in a restart loop"
+          summary: >-
+            {{ if $labels.device }}{{ $labels.device }} is in a restart loop{{ else }}"Restart loop"
+            couldn't query the database, so restart loops aren't checked until it can{{ end }}
           description: >-
-            {{ $labels.device }} crashed {{ printf "%.0f" $values.A.Value }} times in the last 6 h
-            (3 or more fires). See the "Firmware crashes" table in Farm Overview for reason, PC
-            and build.
+            {{ if $labels.device }}{{ $labels.device }} crashed {{ printf "%.0f" $values.A.Value }}
+            times in the last 6 h (3 or more fires). See the "Firmware crashes" table in Farm
+            Overview for reason, PC and build.{{ end }}

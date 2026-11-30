@@ -18,10 +18,11 @@ contactPoints:
           bottoken: ${TELEGRAM_BOT_TOKEN}
           chatid: ${TELEGRAM_CHAT_ID}
           # One line per alert, without Grafana's default listing (values, labels, and links to
-          # a root URL QA's Grafana doesn't have); "Fleet" tells them from other alerts in the chat
+          # a root URL QA's Grafana doesn't have); "Fleet" tells them from other alerts in the chat.
+          # A rule whose query failed gets Grafana's reason (see fleet.yml)
           parse_mode: None
           disable_web_page_preview: true
           message: |-
-            {{ range .Alerts.Firing }}📡 Fleet: {{ .Annotations.summary }}
+            {{ range .Alerts.Firing }}📡 Fleet: {{ .Annotations.summary }}{{ if .Annotations.Error }} ({{ .Annotations.Error }}){{ end }}
             {{ end }}{{ range .Alerts.Resolved }}✅ Resolved, fleet: {{ .Annotations.summary }}
             {{ end }}
