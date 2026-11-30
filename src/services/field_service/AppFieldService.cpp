@@ -12,6 +12,7 @@
 #include "../../shared/repository/FieldRepository.h"
 #include "../../shared/service/FieldService.h"
 #include "../../shared/service/client/FarmServiceClient.h"
+#include "../../shared/utils/delete_handler.h"
 #include "../../shared/utils/json_helper.h"
 #include "../../shared/utils/lambda_params_helper.h"
 #include "../../shared/utils/capability_router.h"
@@ -138,7 +139,10 @@ private:
             {"field.get",    handleGet},
             {"field.create", handleCreate},
             {"field.update", handleUpdate},
-            {"field.delete", handleDelete},
+            {"field.delete",
+             [this](const rdws::utils::CapabilityContext& ctx, rdws::field::FieldService&) {
+               return rdws::utils::handleDeleteWithPreview(ctx, db_, DeletionScope::Field, "Field");
+             }},
             {"field.ref",    handleRef},
         };
 
@@ -276,23 +280,6 @@ private:
     return result.isSuccess()
                ? ResponseHelper::returnSuccessDoc()
                : ResponseHelper::returnErrorDoc(result.getErrorMessage(), result.getStatusCode());
-  }
-
-  static rapidjson::Document handleDelete(const rdws::utils::CapabilityContext& ctx,
-                                          rdws::field::FieldService& svc) {
-    const auto& req = ctx.request;
-    const std::string id = rdws::utils::LambdaParamsHelper::getPathParam(req, "id");
-    if (id.empty()) {
-      return ResponseHelper::returnErrorDoc("Missing path parameter: id", 400);
-    }
-    if (!isUuid(id)) {
-      return ResponseHelper::returnErrorDoc("Invalid path parameter: id must be a UUID", 400);
-    }
-
-    auto t = ctx.profiler.scoped("db.query");
-    const bool found = svc.remove(id);
-    return found ? ResponseHelper::returnSuccessDoc(204)
-                 : ResponseHelper::returnErrorDoc("Field not found", 404);
   }
 
   // Internal: both ids of a field (and of its farm), looked up by the internal "id" or by

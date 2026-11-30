@@ -5,9 +5,13 @@ meta {
 }
 
 delete {
-  url: {{baseUrl}}/sensors/:sensId
+  url: {{baseUrl}}/sensors/:sensId?preview=false
   body: none
   auth: bearer
+}
+
+params:query {
+  preview: false
 }
 
 params:path {
@@ -16,4 +20,8 @@ params:path {
 
 auth:bearer {
   token: {{jwtToken}}
+}
+
+docs {
+  Deletes, with everything below it (cascade). Admin only. Run "Preview Delete Sensor" first to see what goes.
 }

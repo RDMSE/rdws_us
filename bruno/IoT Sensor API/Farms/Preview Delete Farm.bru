@@ -1,0 +1,23 @@
+meta {
+  name: Preview Delete Farm
+  type: http
+  seq: 6
+}
+
+delete {
+  url: {{baseUrl}}/farms/:farmId
+  body: none
+  auth: bearer
+}
+
+params:path {
+  farmId: 
+}
+
+auth:bearer {
+  token: {{jwtToken}}
+}
+
+docs {
+  Deletes nothing: says what "Delete Farm" would take with it (counts). Any authenticated user.
+}

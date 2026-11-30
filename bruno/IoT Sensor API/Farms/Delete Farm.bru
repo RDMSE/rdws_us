@@ -5,9 +5,13 @@ meta {
 }
 
 delete {
-  url: {{baseUrl}}/farms/:farmId
+  url: {{baseUrl}}/farms/:farmId?preview=false
   body: none
   auth: bearer
+}
+
+params:query {
+  preview: false
 }
 
 params:path {
@@ -16,4 +20,8 @@ params:path {
 
 auth:bearer {
   token: {{jwtToken}}
+}
+
+docs {
+  Deletes, with everything below it (cascade). Admin only. Run "Preview Delete Farm" first to see what goes.
 }
