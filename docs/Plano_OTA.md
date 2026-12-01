@@ -7,7 +7,7 @@ quê. Cobre os dois repositórios: `rdws_us` (registro, entrega, acompanhamento)
 `rdws_weather_node` (download, troca, rollback).
 
 **Estado:** decisões aceitas em 2026-11-25, revistas no mesmo dia com uma revisão externa (O11 a O20);
-fases 0 (RDWS-WE-016), 1 (RDWS-241, RDWS-WE-018), 2 (RDWS-244) e 3 (RDWS-248) feitas. Próxima: fase 4, no firmware.
+fases 0 (RDWS-WE-016), 1 (RDWS-241, RDWS-WE-018), 2 (RDWS-244), 3 (RDWS-248) e 4 (RDWS-WE-022 a 025) feitas, e a O12 (RDWS-WE-029). Próxima: fase 5, no firmware.
 
 ## Decisões (2026-11-25)
 
@@ -26,7 +26,7 @@ O motivo de cada uma está na seção indicada.
 | O9 | A estação 12 recebe a variante de bancada? | Sim, até haver release; a variante fica registrada | 3 |
 | O10 | O download tem limite de tempo por ciclo? | Sim, configurável; sem limite no Wi-Fi, ligado no NB-IoT | 6 |
 | O11 | O que confirma a imagem, e o que uma volta significa? | Só um `2.04` confirma; 24 h de prazo; a volta só rejeita com prova de falha, ou na segunda vez | 6 |
-| O12 | Proteção contra downgrade? | Contador de segurança no MCUboot; **adiada**, obrigatória antes da produção | 8 |
+| O12 | Proteção contra downgrade? | Contador de segurança no MCUboot; feita em 2026-12-01 (RDWS-WE-029) | — |
 | O13 | O que a retomada garante? | Ponto salvo só em limite de setor, depois de gravar e conferir | 6 |
 | O14 | Como se impede gravar além do `slot1`? | Tamanho conferido no servidor e no device, contra o `slot1` menos o trailer | 6 |
 | O15 | Como se protege uma estação da variante de bancada? | O servidor recusa `bench` sem `allowBench`, e o histórico registra | 3 |
@@ -36,8 +36,8 @@ O motivo de cada uma está na seção indicada.
 | O19 | Como a publicação evita arquivo pela metade? | Copia com nome temporário e renomeia antes de registrar | 3 |
 | O20 | E se o alvo muda ou é retirado no meio do download? | Outra oferta descarta a parcial; `4.04` larga o ciclo e a parcial fica | 6 |
 
-**Têm prazo, porque o MCUboot não se atualiza em campo:** a O7, feita na fase 0, e a **O12**, que precisa
-entrar antes de a primeira estação ficar sem cabo.
+**Têm prazo, porque o MCUboot não se atualiza em campo:** a O7, feita na fase 0, e a **O12**, feita em
+2026-12-01 (RDWS-WE-029). As duas valem só nas estações cujo bootloader foi gravado depois delas.
 
 ## 1. O que já existe
 
@@ -193,13 +193,13 @@ menores, então nada fica congelado antes da medida com CoAP e DTLS, que é o pr
 
 | Enlace | RTT | Download de ~275 KB (269 blocos) |
 |---|---|---|
-| Wi-Fi local | ~147 ms (medido com 1024 bytes) | ~40 s, mais o tempo de apagar a flash e o do DTLS (a medir) |
+| Wi-Fi local | ~147 ms (medido com 1024 bytes) | 57,6 s só baixando (214 ms por bloco, fase 4a); 76,7 s gravando, apagando e relendo (280 blocos, fase 4d) |
 | NB-IoT | 1–3 s (suposto) | ~5–15 min; o dobro com 512 |
 
 Com blocos de 512 seriam ~90 s no Wi-Fi. Acima de 512 bytes, o driver eswifi registra um
 `Cannot allocate rx packet` por datagrama: ele reserva 1460 bytes para a leitura seguinte enquanto o
 pacote anterior ainda ocupa a fila, e os 16 buffers de 128 bytes não chegam. A leitura é refeita, e nada
-se perde. Com 24 buffers cabe (+1.248 bytes de RAM): entra na fase 4.
+se perde. Com 24 buffers cabe (+1.248 bytes de RAM): entrou na fase 4a.
 
 ## 5. A oferta (contrato)
 
@@ -258,8 +258,9 @@ Como ficou (RDWS-248):
   nunca fica inteira na RAM. Numa rede boa, todos os blocos saem na mesma sessão; só se divide em mais
   ciclos se algo interromper (rede, energia, edge trigger ou o limite da O10). Uma oferta igual à que
   já está em andamento continua; outra recomeça.
-- **Retomar:** o ponto é salvo a cada 32 KB em `settings`. Uma queda perde no máximo 32 KB. Contrato na
-  O13.
+- **Retomar:** o ponto é salvo a cada setor (4 KB) em `settings`. Uma queda perde no máximo 4 KB.
+  Contrato na O13. Só um ciclo **com dados** recebe a oferta (sem pacote não há declaração), então a
+  retomada vem no envio seguinte; o de um edge trigger sempre tem dados.
 - **Verificar:** SHA-256 do `slot1` inteiro contra o da oferta, antes de pedir o teste. O MCUboot
   confere a assinatura e a classe de novo no boot.
 - **Trocar:** grava em `settings` qual build está pendente, marca o teste e reinicia.
@@ -282,10 +283,10 @@ rejeição. O valor do NB-IoT sai de uma medição, quando esse enlace existir.
 - O ponto salvo é sempre um **limite de setor** (4 KB), e cobre só bytes já gravados e relidos.
 - Ordem: apaga o setor, grava, relê e confere, e **só então** salva o ponto.
 - Na retomada, tudo a partir do ponto é apagado de novo antes de ser gravado.
-- O `stream_flash` do Zephyr serve (`STREAM_FLASH_PROGRESS`), com um cuidado: ao carregar o progresso ele
-  considera apagado o resto do setor do **último byte** salvo. Com o ponto no meio de um setor, os
-  bytes gravados depois dele não seriam apagados, e a regravação corromperia. Em limite de setor, o
-  seguinte é apagado (lido no código em 2026-11-25; testado na fase 4).
+- A escrita usa a API de partição, e não o `stream_flash` (decidido na fase 4c, RDWS-WE-024): os blocos
+  já chegam com 1024 bytes alinhados ao setor, então o setor é apagado quando o primeiro bloco dele
+  chega, sem buffer a mais na RAM e sem ponto no meio de um setor. O `stream_flash`, ao carregar o
+  progresso, consideraria apagado o resto do setor do último byte salvo.
 - Testes com queda **durante o apagar, durante o gravar, e logo antes e logo depois de salvar o ponto**.
 
 **O14. Tamanho antes de começar.** O device recusa uma oferta com `size` zero ou maior que o `slot1` **menos
@@ -343,11 +344,12 @@ Uma queda no download **não** é rejeição.
 
 ### Orçamento
 
-- RAM: o build com MCUboot usa 67,4 KB de 96 KB. O buffer de bloco cabe no `request_buf`/`response_buf`
-  já existentes. O contexto de escrita e o hash entram na medição da fase 4.
+- RAM: o build com MCUboot usa 69,3 KB de 96 KB depois da fase 4 (era 67,4 KB; medido em 2026-12-01).
+  O bloco fica no `response_buf` já existente; a oferta tem um buffer de 512 bytes. Pilha do `uplink`:
+  pico de 2336 de 4096 bytes, com o download.
 - Watchdog: o download alimenta o canal do `uplink` a cada bloco. Apagar um setor não passa de 1 s.
-- Flash: `STREAM_FLASH_ERASE` apaga por setor, sob demanda, só dentro do `slot1`. O `settings` fica em
-  outra partição, na flash interna.
+- Flash: a aplicação tem 286 KB do limite de 874 KB do slot. A escrita apaga um setor de 4 KB por vez,
+  só dentro do `slot1`. O `settings` fica em outra partição, na flash interna.
 
 ### Falhas previstas
 
@@ -357,7 +359,9 @@ Uma queda no download **não** é rejeição.
 | Energia cai no meio | Idem, do último cursor salvo; o slot0 não é tocado |
 | Limite de tempo do ciclo (O10) | Retoma do cursor no ciclo seguinte |
 | Servidor sem a imagem (`4.04`) | Desiste do ciclo; tenta no próximo |
-| Servidor cheio (`5.03`) | Respeita `Max-Age`; tenta no ciclo seguinte |
+| Servidor cheio (`5.03`) | Desiste do ciclo (registra o `Max-Age`); tenta no próximo |
+| Alvo trocado no meio (outro ETag) | Para; a próxima oferta decide (outra imagem recomeça, O20) |
+| Pedido de uplink no meio (edge trigger, botão) | Para entre dois blocos, os dados vão; retoma no ciclo seguinte (O6) |
 | Tamanho maior que o permitido (O14) | Oferta recusada, sem baixar |
 | SHA-256 errado | Rejeitada |
 | Assinatura ou classe errada | MCUboot recusa; o device volta na mesma imagem e a marca rejeitada |
@@ -386,14 +390,14 @@ passaria pela validação e, no melhor caso, travaria e reverteria.
   só placas de bancada; a de produção fica em secret de CI.
 - Servidor comprometido: o atacante pode **negar** atualizações, ou oferecer uma imagem **antiga**
   legítima. Não consegue instalar uma que a chave não assinou.
-- **O12, downgrade, adiado.** A proteção é do MCUboot, que funciona com o nosso modo de swap (o código só a
-  aplica ao swap de teste, então a reversão não é afetada). Há duas formas: por **versão**, que impediria
-  voltar de propósito a uma versão anterior, e por **contador de segurança**, que só sobe quando importa.
-  A escolhida é a segunda. Adiar não atrapalha as fases 1 a 6, mas cobra depois: ligá-la pede regravar o
-  bootloader **por cabo** em cada estação, e as que já estiverem sem cabo não a terão. **Obrigatória antes
-  de a primeira estação ficar fora do alcance de um cabo, e antes de o pipeline de produção ser
-  considerado pronto.** A imagem de slot0 sem contador aceita qualquer uma, então ligar depois é
-  compatível com as imagens já instaladas.
+- **O12, downgrade: feita em 2026-12-01 (RDWS-WE-029).** O MCUboot (as duas placas) compara o contador de
+  segurança da imagem nova com o da imagem do slot0 e recusa um menor, ou nenhum: apaga o `slot1` e segue
+  na atual. Igual ou maior passa. A conferência é por software, sem estado fora das imagens, e só vale
+  no swap de teste ou permanente; a reversão não passa por ela. O contador vem do arquivo
+  `SECURITY_COUNTER` do firmware e só sobe quando as imagens anteriores não podem mais ser instaladas
+  (uma correção de segurança). Um slot0 sem contador aceita qualquer imagem: vale só nas estações cujo
+  bootloader foi gravado por cabo depois dela (a 12, em 2026-12-01). Testado na bancada: menor e sem
+  contador recusados, igual aceito e confirmado, reversão para um contador menor intacta.
 - Três propriedades distintas, com mecanismos distintos: **autenticidade** (ECDSA-P256, MCUboot),
   **integridade** (SHA-256) e **autorização da entrega** (PSK por device). Nenhuma substitui a outra.
 - `GET /fw` só entrega o alvo do device autenticado: um device não lista nem baixa outras imagens.
@@ -410,7 +414,7 @@ estação; as de firmware são testadas contra um servidor de bancada antes do Q
 | **1** ✅ | rdws_us e firmware (`fw_publish.py`) | Tabelas, registro, alvo, permissão, REST, estado derivado | Feita em 2026-11-25 (RDWS-241, RDWS-WE-018): no QA, duas imagens publicadas e, na estação 12, `none` → `applied` → `disabled` → `pending` → `none`; `bench` sem `allowBench` recusado |
 | **2** ✅ | rdws_us | `firmware_service` (GET com Block2, PSK, ETag) | Feita em 2026-11-27 (RDWS-244): no QA, dois devices baixaram cada um a sua imagem, ao mesmo tempo, com o SHA-256 do registro, em ~1,3 s pela LAN; sem alvo ou sem permissão, `4.04`; nenhum atraso visível na ingestão |
 | **3** ✅ | rdws_us | Oferta no `2.04` | Feita em 2026-11-27 (RDWS-248): no QA, com pacotes montados à mão, sem `ota` nenhuma oferta; com `ota` a oferta do alvo; `fw_rej` a suprime e um `retry` a traz de volta com `try` 2 |
-| **4** | firmware | Download, retomada, verificação (sem reiniciar) | **Primeiro:** bloco de 1024 com CoAP e DTLS. Testes `native_sim`; queda durante o apagar, o gravar, e antes e depois de salvar o ponto (O13); `size` acima do limite, zero e no estouro recusados, sem tocar em nada além do `slot1` (O14); SHA errado recusado; registros em LittleFS intactos depois do download; RAM e flash medidos |
+| **4** ✅ | firmware | Download, retomada, verificação (sem reiniciar) | Feita em 2026-12-01 (RDWS-WE-022 a 025): blocos de 1024 com CoAP e DTLS (4a); oferta e retomada em `native_sim` (4b); na estação 12, cortes durante o apagar, o gravar, e antes e depois de salvar o ponto, e um corte de energia de verdade, todos retomados e verificados; byte corrompido recusado; LittleFS sem buracos (4c); no QA, a oferta no ciclo, outro alvo, `4.04`, interrupção pelo uplink, SHA errado em `fw_rej`, OTA desligado (4d). O `5.03` não foi provocado |
 | **5** | firmware | Pedido de teste automático, causas da volta (O11), nova tentativa (O18), prazo de 24 h, `ota_pct` | Laço de rollback encerrado na bancada; cada linha da tabela da O11 provocada |
 | **6** | os dois | Ponta a ponta na estação 12 | Tabela da §6 exercitada; medição de tempo |
 | **7** | rdws_us | Painel: versão, alvo, estado e rejeições por device | Conferido no Grafana local e no QA |
@@ -422,7 +426,15 @@ nenhuma: com poucas estações, a permissão por device basta.
 ### Fora deste plano
 
 Atualização diferencial (fase posterior, pensada para NB-IoT), CI de release com chave de produção,
-atualização do próprio MCUboot. A proteção contra downgrade está decidida e adiada (O12).
+atualização do próprio MCUboot.
+
+### Visto na fase 4, para as seguintes
+
+- Um reset da MCU no meio de um apagar (watchdog, crash) deixa a QSPI ocupada, e o MCUboot dá um
+  `abort()` no boot seguinte; o watchdog reinicia e o segundo boot é normal, mas conta como boot falho.
+  Um corte de energia não provoca isso. Visto com o `rdws ota cut erase` (RDWS-WE-024).
+- O handshake com o `firmware_service` logo depois da sessão da ingestão ficou sem resposta
+  (31 s) duas vezes na fase 4c; o download tenta mais uma vez depois de 2 s (RDWS-WE-025).
 
 ## 10. Riscos
 
@@ -434,8 +446,8 @@ atualização do próprio MCUboot. A proteção contra downgrade está decidida 
 | Imagem boa rejeitada por falta de rede | Média | O11: volta inconclusiva tem segunda tentativa, prazo de 24 h, e nova tentativa do admin (O18) |
 | Imagem que quebra a rede é confirmada | Baixa, sem conserto remoto | O11: só um `2.04` confirma |
 | Retomada no meio de um setor corrompe a imagem | Alta sem O13 | O13: ponto em limite de setor; e o SHA-256 antes do teste |
-| Escrita fora do `slot1` apaga registros | Baixa, grave | O14 e só a API de partição do Zephyr; teste na fase 4 |
+| Escrita fora do `slot1` apaga registros | Baixa, grave | O14 e só a API de partição do Zephyr; testado na fase 4c |
 | Frota inteira atualizada com uma imagem ruim | Baixa | O17: permissão por device, ondas, downloads limitados |
-| Downgrade para uma imagem antiga legítima | Baixa até a produção | O12, obrigatória antes dela |
+| Downgrade para uma imagem antiga legítima | Baixa | O12, feita; só nas estações com o bootloader novo |
 | Perder a chave de produção | Baixa, grave | Backup; o MCUboot aceita mais de uma chave pública, o que permite trocar com antecedência |
 | Porta nova exposta | Baixa | PSK por device, limite por IP, relay sem conhecer a PSK |
