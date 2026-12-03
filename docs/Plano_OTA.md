@@ -7,7 +7,8 @@ quê. Cobre os dois repositórios: `rdws_us` (registro, entrega, acompanhamento)
 `rdws_weather_node` (download, troca, rollback).
 
 **Estado:** decisões aceitas em 2026-11-25, revistas no mesmo dia com uma revisão externa (O11 a O20);
-fases 0 (RDWS-WE-016), 1 (RDWS-241, RDWS-WE-018), 2 (RDWS-244), 3 (RDWS-248) e 4 (RDWS-WE-022 a 025) feitas, e a O12 (RDWS-WE-029). Próxima: fase 5, no firmware.
+fases 0 (RDWS-WE-016), 1 (RDWS-241, RDWS-WE-018), 2 (RDWS-244), 3 (RDWS-248), 4 (RDWS-WE-022 a 025) e 5 (RDWS-WE-033 e 034) feitas, e a O12 (RDWS-WE-029). Próxima: fase 6,
+ponta a ponta na estação 12.
 
 ## Decisões (2026-11-25)
 
@@ -415,7 +416,7 @@ estação; as de firmware são testadas contra um servidor de bancada antes do Q
 | **2** ✅ | rdws_us | `firmware_service` (GET com Block2, PSK, ETag) | Feita em 2026-11-27 (RDWS-244): no QA, dois devices baixaram cada um a sua imagem, ao mesmo tempo, com o SHA-256 do registro, em ~1,3 s pela LAN; sem alvo ou sem permissão, `4.04`; nenhum atraso visível na ingestão |
 | **3** ✅ | rdws_us | Oferta no `2.04` | Feita em 2026-11-27 (RDWS-248): no QA, com pacotes montados à mão, sem `ota` nenhuma oferta; com `ota` a oferta do alvo; `fw_rej` a suprime e um `retry` a traz de volta com `try` 2 |
 | **4** ✅ | firmware | Download, retomada, verificação (sem reiniciar) | Feita em 2026-12-01 (RDWS-WE-022 a 025): blocos de 1024 com CoAP e DTLS (4a); oferta e retomada em `native_sim` (4b); na estação 12, cortes durante o apagar, o gravar, e antes e depois de salvar o ponto, e um corte de energia de verdade, todos retomados e verificados; byte corrompido recusado; LittleFS sem buracos (4c); no QA, a oferta no ciclo, outro alvo, `4.04`, interrupção pelo uplink, SHA errado em `fw_rej`, OTA desligado (4d). O `5.03` não foi provocado |
-| **5** | firmware | Pedido de teste automático, causas da volta (O11), nova tentativa (O18), prazo de 24 h, `ota_pct` | Laço de rollback encerrado na bancada; cada linha da tabela da O11 provocada |
+| **5** ✅ | firmware | Pedido de teste automático, causas da volta (O11), nova tentativa (O18), prazo de 24 h, `ota_pct` | Feita em 2026-12-03 (RDWS-WE-033 e 034): causas e lógica da volta em `native_sim` (5a); na estação 12, com o QA servindo as imagens: pedido de teste depois da verificação e confirmação pelo `2.04` com a marca e o progresso limpos; crash em teste (`rdws fault div0`) e travamento (`irqlock`, pelo watchdog) rejeitados como `crash`; imagem recusada pelo MCUboot (sem contador de segurança, apagada pela proteção contra downgrade) rejeitada como `boot`; corte de energia em teste e prazo sem `2.04` (imagem de bancada sem confirmação, prazo de 5 min), cada um duas vezes: inconclusivo, nova tentativa e, na segunda volta, `twice`; um corte de energia da imagem anterior enquanto espera a nova tentativa não conta como outra volta; a causa `sha` já fora provocada na 4d; o rejeitado vai em `fw_rej` e não é baixado de novo até um `retry` (5b) |
 | **6** | os dois | Ponta a ponta na estação 12 | Tabela da §6 exercitada; medição de tempo |
 | **7** | rdws_us | Painel: versão, alvo, estado e rejeições por device | Conferido no Grafana local e no QA |
 | **8** | rdws_us | Ondas de rollout (O17) | Canário primeiro; a seguinte só por ação do admin; para sozinha numa rejeição |
@@ -427,6 +428,19 @@ nenhuma: com poucas estações, a permissão por device basta.
 
 Atualização diferencial (fase posterior, pensada para NB-IoT), CI de release com chave de produção,
 atualização do próprio MCUboot.
+
+### Visto na fase 5, para as seguintes
+
+- Na bancada, um reboot qualquer depois de uma nova tentativa era julgado como outra volta. A troca
+  guarda agora se foi pedida e ainda não julgada (`trying`), e só essa é julgada (RDWS-WE-034).
+- Imagens com versões diferentes da estrutura salva em `settings` descartam os registros uma da outra
+  (`ota/state`, `ota/swap`); na bancada, as imagens de teste foram refeitas do mesmo código da imagem de
+  partida. Em campo, uma mudança futura dessas estruturas perde o julgamento da troca que a trouxe: a
+  mudança precisa ler também a versão anterior.
+- O travamento comum (`rdws fault hang`) demora mais que a confirmação (watchdog de 120 s contra ~60 s
+  até o `2.04`); para o teste usou-se o `irqlock`.
+- O `ota_pct` aparece no diag durante o download, mas não foi conferido no `device_telemetry` do QA:
+  fica para a fase 6.
 
 ### Visto na fase 4, para as seguintes
 
