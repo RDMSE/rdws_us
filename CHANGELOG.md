@@ -49,6 +49,12 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   exemplo): a conexão com o banco não é mais exigida na construção, e abre no primeiro uso. Antes,
   seis serviços abortavam e o Docker os reiniciava; agora respondem erro até o banco voltar. O
   simulador espera o banco na subida ([RDWS-252]).
+- Requests simultâneos ao mesmo serviço não dividem mais a conexão com o banco: cada serviço de
+  API (device, device_config, farm, field, sensor, sensor_reading e firmware) atende um request por
+  vez, inteiro, o que impede que dois requests se misturem numa transação. Cada serviço atende no
+  máximo o seu `maxConcurrent` de requests ao mesmo tempo; o excedente recebe `503` na hora, sem
+  fila. A carga informada no ping, que era sempre zero, passa a contar os requests em andamento, e o
+  gateway não tira mais do roteamento um serviço que estava cheio no último ping ([RDWS-258]).
 - Ingestão: durante um handshake, a `libcoap` podia ler a PSK de um cache que o refresh periódico
   acabara de apagar (janela de microssegundos, sem ocorrência conhecida), e uma credencial com hex
   inválido derrubava o processo. O cache virou a classe compartilhada `rdws::coap::PskCache`, com um
@@ -287,3 +293,4 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-248]: https://github.com/RDMSE/rdws_us/issues/248
 [RDWS-251]: https://github.com/RDMSE/rdws_us/issues/251
 [RDWS-252]: https://github.com/RDMSE/rdws_us/issues/252
+[RDWS-258]: https://github.com/RDMSE/rdws_us/issues/258

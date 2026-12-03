@@ -39,6 +39,7 @@
 #include <cstdlib>
 #include <csignal>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <algorithm>
 #include <cctype>
@@ -157,6 +158,8 @@ private:
   // (still unset at this point) and validates field_id FKs via a sync call to
   // field_service through the gateway instead of hitting field_service's own DB.
   PostgreSQLDatabase db_;
+  // The requests share db_: one at a time (serialized), each request whole
+  std::mutex dbMutex_;
   DeviceRepository repo_;
   rdws::field::FieldServiceClient fieldValidator_;
   rdws::device_telemetry::DeviceTelemetryRepository telemetryRepo_;
@@ -246,9 +249,8 @@ public:
 
   bool initialize() {
     client = std::make_unique<ServiceClient>(identity, gatewayAddress);
-    client->setRequestHandler([this](const rapidjson::Document& req) -> rapidjson::Document {
-      return processRequest(req);
-    });
+    client->setRequestHandler(serialized(
+        dbMutex_, [this](const rapidjson::Document& req) { return processRequest(req); }));
     return true;
   }
 
@@ -263,9 +265,8 @@ public:
       logger::warn("Reconnecting in 3s", identity.serviceId);
       std::this_thread::sleep_for(std::chrono::seconds(3));
       client = std::make_unique<ServiceClient>(identity, gatewayAddress);
-      client->setRequestHandler([this](const rapidjson::Document& req) -> rapidjson::Document {
-        return processRequest(req);
-      });
+      client->setRequestHandler(serialized(
+          dbMutex_, [this](const rapidjson::Document& req) { return processRequest(req); }));
     }
     logger::info("DeviceService stopped", identity.serviceId);
   }

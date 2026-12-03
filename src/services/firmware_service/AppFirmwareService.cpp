@@ -106,6 +106,8 @@ private:
 
   // Declared in dependency order
   rdws::database::PostgreSQLDatabase db_;
+  // The requests share db_: one at a time (serialized), each request whole
+  std::mutex dbMutex_;
   FirmwareRepository repo_;
   FileImageStore store_;
   // Binds to `client` (still unset here): asks device_service, through the gateway
@@ -189,8 +191,8 @@ public:
 private:
   void connect() {
     auto next = std::make_unique<ServiceClient>(identity, gatewayAddress);
-    next->setRequestHandler(
-        [this](const rapidjson::Document& req) { return processRequest(req); });
+    next->setRequestHandler(serialized(
+        dbMutex_, [this](const rapidjson::Document& req) { return processRequest(req); }));
     std::scoped_lock lock(clientMutex_);
     client = std::move(next);
   }

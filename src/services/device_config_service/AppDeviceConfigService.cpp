@@ -30,6 +30,7 @@
 #include <atomic>
 #include <csignal>
 #include <memory>
+#include <mutex>
 #include <rapidjson/document.h>
 #include <string>
 #include <utility>
@@ -52,6 +53,8 @@ private:
 
   // DB/repo/svc — declared in dependency order
   PostgreSQLDatabase db_;
+  // The requests share db_: one at a time (serialized), each request whole
+  std::mutex dbMutex_;
   DeviceConfigRepository repo_;
   rdws::sensor::SensorRepository sensorRepo_;
   // Binds to `client` (still unset here): asks device_service for what the station declared,
@@ -75,9 +78,8 @@ public:
 
   bool initialize() {
     client = std::make_unique<ServiceClient>(identity, gatewayAddress);
-    client->setRequestHandler([this](const rapidjson::Document& req) -> rapidjson::Document {
-      return processRequest(req);
-    });
+    client->setRequestHandler(serialized(
+        dbMutex_, [this](const rapidjson::Document& req) { return processRequest(req); }));
     return true;
   }
 
@@ -92,9 +94,8 @@ public:
       logger::warn("Reconnecting in 3s", identity.serviceId);
       std::this_thread::sleep_for(std::chrono::seconds(3));
       client = std::make_unique<ServiceClient>(identity, gatewayAddress);
-      client->setRequestHandler([this](const rapidjson::Document& req) -> rapidjson::Document {
-        return processRequest(req);
-      });
+      client->setRequestHandler(serialized(
+          dbMutex_, [this](const rapidjson::Document& req) { return processRequest(req); }));
     }
     logger::info("DeviceConfigService stopped", identity.serviceId);
   }
