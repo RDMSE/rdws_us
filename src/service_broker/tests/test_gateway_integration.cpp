@@ -8,6 +8,8 @@
 #include <atomic>
 #include <chrono>
 #include <filesystem>
+#include <memory>
+#include <mutex>
 #include <gtest/gtest.h>
 #include <rapidjson/document.h>
 #include <string>
@@ -696,3 +698,145 @@ TEST_F(GatewayIntegrationTest, FireAndForget_ReclaimedOnResponse) {
   EXPECT_TRUE(gone);
 }
 
+
+// ---------------------------------------------------------------------------
+// Concurrent requests to one service. Each request runs on its own worker, and an API service has
+// one database connection, which takes one transaction at a time.
+// ---------------------------------------------------------------------------
+namespace {
+
+// Stands in for a service's single database connection: how many transactions were open at once
+class OneConnection {
+public:
+  void begin() {
+    const int open = ++open_;
+    int seen = maxOpen_.load();
+    while (open > seen && !maxOpen_.compare_exchange_weak(seen, open)) {
+    }
+  }
+  void commit() {
+    --open_;
+  }
+  [[nodiscard]] int maxOpen() const {
+    return maxOpen_.load();
+  }
+
+private:
+  std::atomic<int> open_{0};
+  std::atomic<int> maxOpen_{0};
+};
+
+// A request with a transaction that takes a while, like device_service's create
+RequestHandler withTransaction(const std::shared_ptr<OneConnection>& db) {
+  return [db](const rapidjson::Document& req) {
+    db->begin();
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    db->commit();
+    return okResponse(req);
+  };
+}
+
+std::string sendTo(ServiceGateway& gw, const std::string& capability) {
+  rapidjson::Document payload;
+  payload.SetObject();
+  payload.AddMember("capability", rapidjson::Value(capability.c_str(), payload.GetAllocator()),
+                    payload.GetAllocator());
+  return gw.sendRequest(capability, payload);
+}
+
+std::vector<PendingRequest> sendAtOnce(ServiceGateway& gw, const std::string& capability,
+                                       int count) {
+  std::vector<std::string> ids;
+  for (int i = 0; i < count; ++i) {
+    ids.push_back(sendTo(gw, capability));
+  }
+  std::vector<PendingRequest> results;
+  for (const auto& id : ids) {
+    results.push_back(gw.waitForResponse(id, std::chrono::milliseconds(5000)));
+  }
+  return results;
+}
+
+template <typename Predicate> bool waitUntil(Predicate done) {
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+  while (!done()) {
+    if (std::chrono::steady_clock::now() > deadline) {
+      return false;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  return true;
+}
+
+} // namespace
+
+// Why the lock is needed: without it, the requests' transactions overlap on the one connection
+TEST_F(GatewayIntegrationTest, ConcurrentRequests_WithoutLock_ShareTheConnection) {
+  const std::string sock = "/tmp/rdws_gw_integ_258a.sock";
+  ASSERT_TRUE(startGateway(19213, sock)) << "Gateway failed to start";
+  auto db = std::make_shared<OneConnection>();
+  startClient(makeIdentity("integ_db_001", {"db"}), "unix://" + sock);
+  client->setRequestHandler(withTransaction(db));
+  ASSERT_TRUE(waitForRegistration(*gw)) << "Service did not register in time";
+
+  for (const auto& result : sendAtOnce(*gw, "db", 8)) {
+    EXPECT_EQ(result.statusCode, 200);
+  }
+  EXPECT_GT(db->maxOpen(), 1);
+}
+
+TEST_F(GatewayIntegrationTest, ConcurrentRequests_Serialized_OneTransactionAtATime) {
+  const std::string sock = "/tmp/rdws_gw_integ_258b.sock";
+  ASSERT_TRUE(startGateway(19214, sock)) << "Gateway failed to start";
+  auto db = std::make_shared<OneConnection>();
+  static std::mutex dbMutex;
+  startClient(makeIdentity("integ_db_002", {"db"}), "unix://" + sock);
+  client->setRequestHandler(serialized(dbMutex, withTransaction(db)));
+  ASSERT_TRUE(waitForRegistration(*gw)) << "Service did not register in time";
+
+  for (const auto& result : sendAtOnce(*gw, "db", 8)) {
+    EXPECT_EQ(result.statusCode, 200);
+  }
+  EXPECT_EQ(db->maxOpen(), 1);
+  // The counters, written by the workers, add up
+  EXPECT_TRUE(waitUntil([this] { return client->currentLoad() == 0; }));
+  EXPECT_EQ(client->totalRequests(), 8u);
+  EXPECT_EQ(client->errorCount(), 0u);
+}
+
+// Over the service's maxConcurrent: 503 at once, not queued; the service stays up
+TEST_F(GatewayIntegrationTest, RequestsOverTheCap_Get503AtOnce) {
+  const std::string sock = "/tmp/rdws_gw_integ_258c.sock";
+  ASSERT_TRUE(startGateway(19215, sock)) << "Gateway failed to start";
+  auto release = std::make_shared<std::atomic<bool>>(false);
+  auto id = makeIdentity("integ_cap_001", {"cap"});
+  id.maxConcurrent = 2;
+  startClient(id, "unix://" + sock);
+  client->setRequestHandler([release](const rapidjson::Document& req) {
+    for (int i = 0; i < 500 && !release->load(); ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return okResponse(req);
+  });
+  ASSERT_TRUE(waitForRegistration(*gw)) << "Service did not register in time";
+
+  const std::string first = sendTo(*gw, "cap");
+  const std::string second = sendTo(*gw, "cap");
+  ASSERT_TRUE(waitUntil([this] { return client->currentLoad() == 2; }));
+
+  for (int i = 0; i < 2; ++i) {
+    const auto start = std::chrono::steady_clock::now();
+    const auto over = gw->waitForResponse(sendTo(*gw, "cap"), std::chrono::milliseconds(2000));
+    EXPECT_EQ(over.state, RequestState::FAILED);
+    EXPECT_EQ(over.statusCode, 503);
+    EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::milliseconds(1000));
+  }
+
+  release->store(true);
+  EXPECT_EQ(gw->waitForResponse(first, std::chrono::milliseconds(5000)).statusCode, 200);
+  EXPECT_EQ(gw->waitForResponse(second, std::chrono::milliseconds(5000)).statusCode, 200);
+  const std::string after = sendTo(*gw, "cap");
+  EXPECT_EQ(gw->waitForResponse(after, std::chrono::milliseconds(5000)).statusCode, 200);
+  EXPECT_TRUE(waitUntil([this] { return client->currentLoad() == 0; }));
+  EXPECT_EQ(client->totalRequests(), 3u);
+}

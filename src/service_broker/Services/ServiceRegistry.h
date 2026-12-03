@@ -63,7 +63,7 @@ public:
   // Advanced queries
   std::vector<std::string> findHealthyServices() const;
   std::vector<std::string>
-  findAvailableServices(const std::string& capability) const; // healthy + not overloaded
+  findAvailableServices(const std::string& capability) const; // healthy
 
   // Load balancing
   std::string

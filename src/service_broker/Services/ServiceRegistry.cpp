@@ -149,9 +149,11 @@ ServiceRegistry::findAvailableServices(const std::string& capability) const {
 
   for (auto it = fst; it != snd; ++it) {
     const auto& serviceId = it->second;
-    if (auto serviceIt = identities.find(serviceId); serviceIt != identities.end() &&
-                                                     serviceIt->second.isHealthy() &&
-                                                     !serviceIt->second.isOverloaded()) {
+    // Not left out when overloaded: the load comes with the PINGs, every 30 s, and one busy
+    // moment would take the service out of routing until the next. The service refuses what is
+    // over its cap by itself (ServiceClient, 503).
+    if (auto serviceIt = identities.find(serviceId);
+        serviceIt != identities.end() && serviceIt->second.isHealthy()) {
       result.push_back(serviceId);
     }
   }

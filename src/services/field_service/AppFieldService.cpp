@@ -26,6 +26,7 @@
 #include <atomic>
 #include <csignal>
 #include <memory>
+#include <mutex>
 #include <rapidjson/document.h>
 #include <string>
 #include <utility>
@@ -77,6 +78,8 @@ private:
   // (still unset at this point) and validates farm_id FKs via a sync call to
   // farm_service through the gateway instead of hitting farm_service's own DB.
   PostgreSQLDatabase db_;
+  // The requests share db_: one at a time (serialized), each request whole
+  std::mutex dbMutex_;
   FieldRepository repo_;
   rdws::farm::FarmServiceClient farmValidator_;
   rdws::field::FieldService svc_;
@@ -96,9 +99,8 @@ public:
 
   bool initialize() {
     client = std::make_unique<ServiceClient>(identity, gatewayAddress);
-    client->setRequestHandler([this](const rapidjson::Document& req) -> rapidjson::Document {
-      return processRequest(req);
-    });
+    client->setRequestHandler(serialized(
+        dbMutex_, [this](const rapidjson::Document& req) { return processRequest(req); }));
     return true;
   }
 
@@ -113,9 +115,8 @@ public:
       logger::warn("Reconnecting in 3s", identity.serviceId);
       std::this_thread::sleep_for(std::chrono::seconds(3));
       client = std::make_unique<ServiceClient>(identity, gatewayAddress);
-      client->setRequestHandler([this](const rapidjson::Document& req) -> rapidjson::Document {
-        return processRequest(req);
-      });
+      client->setRequestHandler(serialized(
+          dbMutex_, [this](const rapidjson::Document& req) { return processRequest(req); }));
     }
     logger::info("FieldService stopped", identity.serviceId);
   }

@@ -25,6 +25,13 @@ namespace json = rdws::utils::json;
 
 namespace servicegateway {
 
+RequestHandler serialized(std::mutex& mutex, RequestHandler handler) {
+  return [&mutex, handler = std::move(handler)](const rapidjson::Document& request) {
+    std::scoped_lock lock(mutex);
+    return handler(request);
+  };
+}
+
 ServiceClient::ServiceClient(ServiceIdentity serviceIdentity, std::string address)
     : identity(std::move(serviceIdentity)), gatewayAddress(std::move(address)) {}
 
@@ -461,9 +468,9 @@ void ServiceClient::pingLoop() {
       auto& allocator = stats.GetAllocator();
 
       rapidjson::Value statsValue = json::JsonObj(allocator)
-        .set("currentLoad", identity.currentLoad)
-        .set("totalRequests", identity.totalRequests)
-        .set("errorCount", identity.errorCount)
+        .set("currentLoad", currentLoad_.load())
+        .set("totalRequests", totalRequests_.load())
+        .set("errorCount", errorCount_.load())
         .take();
 
       stats.Swap(statsValue);
@@ -525,6 +532,14 @@ void ServiceClient::handleRequest(const rapidjson::Document& message) {
   rapidjson::Document requestData;
   requestData.CopyFrom(message["data"], requestData.GetAllocator());
 
+  if (identity.maxConcurrent > 0 && currentLoad_.load() >= identity.maxConcurrent) {
+    logger::warn("Busy, request refused",
+                 requestId.value() + " load=" + std::to_string(currentLoad_.load()));
+    (void)sendResponse(requestId.value(),
+                       rdws::utils::ResponseHelper::returnErrorDoc("Service busy, try again", 503));
+    return;
+  }
+
   logger::info("Processing request", requestId.value());
 
   // Run the handler on its own thread rather than inline on the message loop: if
@@ -539,10 +554,7 @@ void ServiceClient::handleRequest(const rapidjson::Document& message) {
     try {
       rapidjson::Document response = requestHandler(requestData);
       (void)sendResponse(requestId, response);
-
-      identity.totalRequests++;
-      identity.currentLoad = std::max(0, static_cast<int>(identity.currentLoad) - 1);
-
+      ++totalRequests_;
     } catch (const std::exception& e) {
       logger::error("Error processing request", requestId + ": " + e.what());
 
@@ -552,8 +564,9 @@ void ServiceClient::handleRequest(const rapidjson::Document& message) {
                               errorResponse.GetAllocator());
       (void)sendResponse(requestId, errorResponse);
 
-      identity.errorCount++;
+      ++errorCount_;
     }
+    --currentLoad_;
     done->store(true);
   };
 
@@ -567,6 +580,7 @@ void ServiceClient::handleRequest(const rapidjson::Document& message) {
   }
   std::erase_if(requestThreads_, [](const RequestWorker& w) { return w.done->load(); });
 
+  ++currentLoad_;
   requestThreads_.push_back(RequestWorker{std::thread(std::move(worker)), done});
 }
 

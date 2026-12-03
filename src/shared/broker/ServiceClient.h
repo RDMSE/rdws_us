@@ -21,6 +21,13 @@ namespace servicegateway {
 
 using RequestHandler = std::function<rapidjson::Document(const rapidjson::Document& request)>;
 
+// Runs `handler` one request at a time, for a service whose requests share one database
+// connection: libpqxx takes one transaction at a time on it, and holding the lock for the whole
+// request keeps two requests from interleaving inside a transaction. The mutex belongs to the
+// service, not to the client: a reconnect makes a new client while the old one's workers may
+// still be running.
+[[nodiscard]] RequestHandler serialized(std::mutex& mutex, RequestHandler handler);
+
 // Result of a synchronous cross-service call made via ServiceClient::invoke().
 struct InvokeResult {
   bool success = false;
@@ -56,6 +63,12 @@ private:
   std::thread pingThread;
 
   RequestHandler requestHandler;
+
+  // Written by the request workers, read by the ping loop and the message loop. The message loop
+  // is the only one that adds to currentLoad_, so its check against the cap can't be raced.
+  std::atomic<uint32_t> currentLoad_{0};
+  std::atomic<uint32_t> totalRequests_{0};
+  std::atomic<uint32_t> errorCount_{0};
 
   // Serializes writes to socketFd — handleRequest() now dispatches the handler onto
   // its own thread (see below), so responses/invokes can be sent concurrently with
@@ -100,8 +113,20 @@ public:
   // Service registration
   [[nodiscard]] bool registerService() const;
 
-  // Request handling
+  // Request handling. At most identity.maxConcurrent requests run at once (0: no cap); one over
+  // that is answered 503 at once, not queued, so a slow service fails fast instead of holding
+  // the gateway's threads.
   void setRequestHandler(const RequestHandler& handler);
+
+  [[nodiscard]] uint32_t currentLoad() const {
+    return currentLoad_.load();
+  }
+  [[nodiscard]] uint32_t totalRequests() const {
+    return totalRequests_.load();
+  }
+  [[nodiscard]] uint32_t errorCount() const {
+    return errorCount_.load();
+  }
 
   // PING period and how long a silent broker is tolerated before reconnecting (defaults
   // 30 s / 75 s). Call before run(); tests use short values.
