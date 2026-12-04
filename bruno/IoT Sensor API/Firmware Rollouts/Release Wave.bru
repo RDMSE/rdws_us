@@ -1,0 +1,24 @@
+meta {
+  name: Release Wave
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/firmware-rollouts/:id/release
+  body: none
+  auth: bearer
+}
+
+params:path {
+  id: {{rolloutId}}
+}
+
+auth:bearer {
+  token: {{jwtToken}}
+}
+
+docs {
+  Releases the next wave. 409 while a device of the released waves hasn't run the image for the
+  soak (the message names them), after a rejection stopped the rollout, or when every wave is out.
+}
