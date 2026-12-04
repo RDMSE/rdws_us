@@ -45,3 +45,30 @@ TEST(UuidValidationTest, RejectsNumericIdsAndMalformedValues) {
   EXPECT_FALSE(isUuid("3f2b8c1e-9d4a-4b7e-8a21-0c5d6e7f8a9g"));  // not hex
   EXPECT_FALSE(isUuid("3f2b8c1e-9d4a-4b7e-8a210-c5d6e7f8a9b"));  // dash misplaced
 }
+
+using rdws::utils::isBuildId;
+using rdws::utils::isUtcSeconds;
+
+TEST(Validation, IsBuildId) {
+  EXPECT_TRUE(isBuildId("88617c1940aa8b12"));
+  EXPECT_FALSE(isBuildId("88617C1940AA8B12")); // stations and firmware_images use lowercase
+  EXPECT_FALSE(isBuildId("88617c1940aa8b1"));
+  EXPECT_FALSE(isBuildId("88617c1940aa8b123"));
+  EXPECT_FALSE(isBuildId("88617c1940aa8b1g"));
+  EXPECT_FALSE(isBuildId(""));
+}
+
+TEST(Validation, IsUtcSeconds) {
+  EXPECT_TRUE(isUtcSeconds("2026-12-04T09:23:00Z"));
+  EXPECT_TRUE(isUtcSeconds("2026-02-30T23:59:59Z")); // past the month's end: not checked
+  EXPECT_FALSE(isUtcSeconds("2026-12-04T09:23:00"));
+  EXPECT_FALSE(isUtcSeconds("2026-12-04 09:23:00Z"));
+  EXPECT_FALSE(isUtcSeconds("2026-12-04T09:23:00.5Z"));
+  EXPECT_FALSE(isUtcSeconds("2026-13-04T09:23:00Z"));
+  EXPECT_FALSE(isUtcSeconds("2026-00-04T09:23:00Z"));
+  EXPECT_FALSE(isUtcSeconds("2026-12-32T09:23:00Z"));
+  EXPECT_FALSE(isUtcSeconds("2026-12-04T24:00:00Z"));
+  EXPECT_FALSE(isUtcSeconds("2026-12-04T09:60:00Z"));
+  EXPECT_FALSE(isUtcSeconds("2026-12-04T09:23:60Z"));
+  EXPECT_FALSE(isUtcSeconds("'; DROP TABLE x;--Z"));
+}

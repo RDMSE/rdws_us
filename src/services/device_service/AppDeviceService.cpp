@@ -215,6 +215,9 @@ public:
         // Internal-only: both ids of a device, for services that receive a device_id (UUID)
         // and need the internal one for their FK (sensor_service, DeviceServiceClient).
         "device.ref",
+        // Internal-only: when a device first declared a firmware build, for the soak of a
+        // rollout wave (firmware_service, Plano_OTA.md O17).
+        "device.firmware_since",
     };
 
     deviceHandlers_ = {
@@ -232,6 +235,7 @@ public:
                return rdws::utils::handleDeleteWithPreview(ctx, db_, DeletionScope::Device, "Device");
              }},
         {"device.ref", handleRef},
+        {"device.firmware_since", handleFirmwareSince},
     };
     credentialHandlers_ = {
         {"device_credential.get_active", handleCredentialGetActive},
@@ -535,6 +539,51 @@ private:
   // Internal: both ids of a device (and of its field), by the internal "id" or by "public_id".
   // No routing rule exposes it (so HTTP /invoke refuses it), and an HTTP caller's identity is
   // refused here too, so internal ids can't leak to a client.
+  // {"pathParameters": {"id": <device UUID>}, "build": <16 hex>, "since": "YYYY-MM-DDTHH:MM:SSZ"}
+  // -> {"firstSeen": "...Z" | null}: the first diagnostics snapshot declaring that build at or after
+  // `since`. Internal only.
+  static rapidjson::Document handleFirmwareSince(const rdws::utils::CapabilityContext& ctx,
+                                                 rdws::device::DeviceService& svc) {
+    const auto& req = ctx.request;
+    if (auto denied = rdws::utils::requireInternal(req)) {
+      return std::move(*denied);
+    }
+    const std::string id = rdws::utils::LambdaParamsHelper::getPathParam(req, "id");
+    if (!isUuid(id)) {
+      return ResponseHelper::returnErrorDoc("Missing/invalid path parameter: id", 400);
+    }
+    const std::string build = json::getString(req, "build").value_or(std::string{});
+    if (!rdws::utils::isBuildId(build)) {
+      return ResponseHelper::returnErrorDoc("Missing/invalid field: build (16 lowercase hex)", 400);
+    }
+    const std::string since = json::getString(req, "since").value_or(std::string{});
+    if (!rdws::utils::isUtcSeconds(since)) {
+      return ResponseHelper::returnErrorDoc("Missing/invalid field: since (YYYY-MM-DDTHH:MM:SSZ)",
+                                            400);
+    }
+
+    const auto device = [&] {
+      auto t = ctx.profiler.scoped("db.query");
+      return svc.findByPublicId(id);
+    }();
+    if (!device) {
+      return ResponseHelper::returnErrorDoc("Device not found", 404);
+    }
+    const auto firstSeen = [&] {
+      auto t = ctx.profiler.scoped("db.query");
+      return svc.firstDeclaration(*device, build, since);
+    }();
+    return ResponseHelper::returnDataDoc([&](auto& alloc) {
+      JsonObj obj(alloc);
+      if (firstSeen) {
+        obj.set("firstSeen", *firstSeen);
+      } else {
+        obj.setNull("firstSeen");
+      }
+      return obj.take();
+    });
+  }
+
   static rapidjson::Document handleRef(const rdws::utils::CapabilityContext& ctx,
                                        rdws::device::DeviceService& svc) {
     const auto& req = ctx.request;

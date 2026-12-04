@@ -27,13 +27,24 @@ struct DeclaredFirmwareLookup {
   std::optional<DeclaredFirmware> declared;
 };
 
+// When a device first declared a build at or after an instant (the release of its rollout wave):
+// firstSeen is empty when it hasn't. statusCode as in DeclaredFirmwareLookup.
+struct FirstDeclarationLookup {
+  int statusCode = 200;
+  std::string errorMessage;
+  std::optional<std::string> firstSeen; // ISO 8601 UTC
+};
+
 // Narrow interface for FirmwareService: device_telemetry belongs to device_service
-// (device.diagnostics).
+// (device.diagnostics, device.firmware_since).
 class IDeclaredFirmwareSource {
 public:
   virtual ~IDeclaredFirmwareSource() = default;
 
   [[nodiscard]] virtual DeclaredFirmwareLookup declaredFirmware(const std::string& deviceId) = 0;
+  // device.firmware_since; `since` is "YYYY-MM-DDTHH:MM:SSZ"
+  [[nodiscard]] virtual FirstDeclarationLookup
+  firstDeclared(const std::string& deviceId, const std::string& build, const std::string& since) = 0;
 };
 
 } // namespace rdws::firmware

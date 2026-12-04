@@ -59,4 +59,32 @@ inline bool isUuid(std::string_view value) {
   return true;
 }
 
+// A firmware build ID as stations declare it (fw_build) and firmware_images keeps it: 16 lowercase
+// hex digits
+inline bool isBuildId(std::string_view value) {
+  return value.size() == 16 && std::all_of(value.begin(), value.end(), [](char c) {
+           return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+         });
+}
+
+// "YYYY-MM-DDTHH:MM:SSZ", each field in its range, so a timestamptz cast doesn't fail into a 500.
+// A day past the month's end (Feb 30) still gets through.
+inline bool isUtcSeconds(std::string_view value) {
+  constexpr std::string_view kShape = "dddd-dd-ddTdd:dd:ddZ";
+  if (value.size() != kShape.size()) {
+    return false;
+  }
+  for (size_t i = 0; i < kShape.size(); ++i) {
+    const bool ok = kShape[i] == 'd' ? (value[i] >= '0' && value[i] <= '9') : value[i] == kShape[i];
+    if (!ok) {
+      return false;
+    }
+  }
+  const auto field = [&](size_t at) { return (value[at] - '0') * 10 + (value[at + 1] - '0'); };
+  const int month = field(5);
+  const int day = field(8);
+  return month >= 1 && month <= 12 && day >= 1 && day <= 31 && field(11) < 24 && field(14) < 60 &&
+         field(17) < 60;
+}
+
 } // namespace rdws::utils

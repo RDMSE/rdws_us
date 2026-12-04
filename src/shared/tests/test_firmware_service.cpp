@@ -154,6 +154,10 @@ class FakeDeclared : public IDeclaredFirmwareSource {
 public:
   DeclaredFirmwareLookup answer;
   DeclaredFirmwareLookup declaredFirmware(const std::string&) override { return answer; }
+  FirstDeclarationLookup firstDeclared(const std::string&, const std::string&,
+                                       const std::string&) override {
+    return {};
+  }
 };
 
 class FirmwareServiceTest : public ::testing::Test {

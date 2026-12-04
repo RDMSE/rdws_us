@@ -106,6 +106,23 @@ target_link_libraries(shared_firmware_service_tests PRIVATE
 )
 gtest_discover_tests(shared_firmware_service_tests)
 
+add_executable(shared_firmware_rollout_tests
+    test_firmware_rollout.cpp
+    ${CMAKE_SOURCE_DIR}/src/shared/service/FirmwareRollout.cpp
+    ${CMAKE_SOURCE_DIR}/src/shared/service/FirmwareService.cpp
+)
+target_include_directories(shared_firmware_rollout_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/shared
+)
+target_link_libraries(shared_firmware_rollout_tests PRIVATE
+    rdws_shared_firmware
+    rdws_shared_types
+    rdws_shared_database
+    gtest_main
+    gtest
+)
+gtest_discover_tests(shared_firmware_rollout_tests)
+
 # --- Delivery of firmware images: blocks, targets and simultaneous downloads ---
 add_executable(shared_image_delivery_tests
     test_image_delivery.cpp
