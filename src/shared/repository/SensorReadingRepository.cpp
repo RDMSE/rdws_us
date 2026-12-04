@@ -17,26 +17,22 @@ SensorReading SensorReadingRepository::readingFromRow(rdws::database::IResultSet
 
 std::vector<SensorReading> SensorReadingRepository::findBySensorId(const std::string& sensorId,
                                                                    const std::string& from,
-                                                                   const std::string& to) {
-  std::string query = {};
-  std::vector<std::string> params = {};
+                                                                   const std::string& to,
+                                                                   int limit) {
+  std::string query = "SELECT id, sensor_id, timestamp, value::text AS value, created_at "
+                      "FROM sensor_readings WHERE sensor_id = $1";
+  std::vector<std::string> params = {sensorId};
 
-  if (!from.empty() && !to.empty()) {
-    query = "SELECT id, sensor_id, timestamp, value::text AS value, created_at "
-            "FROM sensor_readings WHERE sensor_id = $1 AND timestamp BETWEEN $2 AND $3 "
-            "ORDER BY timestamp DESC";
-    params = {sensorId, from, to};
-  } else if (!from.empty()) {
-    query = "SELECT id, sensor_id, timestamp, value::text AS value, created_at "
-            "FROM sensor_readings WHERE sensor_id = $1 AND timestamp >= $2 "
-            "ORDER BY timestamp DESC";
-    params = {sensorId, from};
-  } else {
-    query = "SELECT id, sensor_id, timestamp, value::text AS value, created_at "
-            "FROM sensor_readings WHERE sensor_id = $1 "
-            "ORDER BY timestamp DESC LIMIT 1000";
-    params = {sensorId};
+  if (!from.empty()) {
+    params.push_back(from);
+    query += " AND timestamp >= $" + std::to_string(params.size());
   }
+  if (!to.empty()) {
+    params.push_back(to);
+    query += " AND timestamp <= $" + std::to_string(params.size());
+  }
+  params.push_back(std::to_string(limit));
+  query += " ORDER BY timestamp DESC LIMIT $" + std::to_string(params.size());
 
   const auto rs = db_.execQuery(query, params);
 

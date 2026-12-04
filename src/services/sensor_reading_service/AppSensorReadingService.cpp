@@ -139,7 +139,7 @@ private:
     }
   }
 
-  // GET /sensors/{id}/readings?from=...&to=...
+  // GET /sensors/{id}/readings?from=...&to=...&limit=...
   static rapidjson::Document handleList(const rdws::utils::CapabilityContext& ctx,
                                         rdws::sensor_reading::SensorReadingService& svc) {
     const auto& req = ctx.request;
@@ -153,9 +153,10 @@ private:
 
     const std::string from = rdws::utils::LambdaParamsHelper::getStringQueryParam(req, "from");
     const std::string to = rdws::utils::LambdaParamsHelper::getStringQueryParam(req, "to");
+    const std::string limit = rdws::utils::LambdaParamsHelper::getStringQueryParam(req, "limit");
     const auto result = [&] {
       auto t = ctx.profiler.scoped("db.query");
-      return svc.findBySensor(sensorId, from, to);
+      return svc.findBySensor(sensorId, from, to, limit);
     }();
     if (result.isError()) {
       return ResponseHelper::returnErrorDoc(result.getErrorMessage(), result.getStatusCode());
