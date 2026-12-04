@@ -73,6 +73,10 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   mais de 1000 leituras precisa pedir um `limit` maior ou dividir a janela ([RDWS-259]).
 
 ### Corrigido
+- O broker não trava mais ao tirar do registro um serviço que parou de mandar heartbeat (60 s sem
+  PING com o socket ainda aberto), nem quando um serviço se registra de novo com o mesmo id antes de
+  a conexão antiga cair. Nos dois casos o registro de serviços pegava a própria trava duas vezes e
+  parava para sempre, e com ele o roteamento de todas as chamadas ([RDWS-269]).
 - `GET /sensors/{id}/readings` só com `to` ignorava o `to` e devolvia as 1000 leituras mais
   recentes; agora devolve as leituras até ele ([RDWS-259]).
 - Os serviços não caem mais quando o Postgres sobe depois deles (o Docker do host reiniciando, por
@@ -327,5 +331,6 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-259]: https://github.com/RDMSE/rdws_us/issues/259
 [RDWS-265]: https://github.com/RDMSE/rdws_us/issues/265
 [RDWS-268]: https://github.com/RDMSE/rdws_us/issues/268
+[RDWS-269]: https://github.com/RDMSE/rdws_us/issues/269
 [RDWS-272]: https://github.com/RDMSE/rdws_us/issues/272
 [RDWS-278]: https://github.com/RDMSE/rdws_us/issues/278

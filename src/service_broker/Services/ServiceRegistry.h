@@ -38,6 +38,10 @@ private:
   mutable std::map<std::string, size_t> roundRobinCounters;
 
   // Private helper methods
+  // With registryMutex already held: the public methods lock once and call these (a std::mutex
+  // locked twice by the same thread deadlocks)
+  bool updateLocked(const ServiceIdentity& identity);
+  bool unregisterLocked(const std::string& serviceId);
   void rebuildIndexes();
   void addToIndexes(const ServiceIdentity& identity);
   void removeFromIndexes(const ServiceIdentity& identity);
