@@ -43,6 +43,11 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   `ota` ainda ([RDWS-248]).
 
 ### Segurança
+- O gateway recusa com `400` um body que traga um dos campos que ele mesmo injeta no evento
+  (`capability`, `lambdaContext`, `identity`, `pathParameters` e os demais do evento), nas rotas
+  `/invoke/{capability}` e REST. Antes, o campo do body era o que os serviços liam: com qualquer
+  token válido, dava para escolher outra capability do serviço roteado (inclusive as que devolvem
+  PSKs), passar por admin ou trocar o id da URL ([RDWS-268]).
 - A porta **8080** (registro de serviços do broker) não é mais publicada no host no QA nem na
   produção: fica só na rede do Docker, onde os serviços, o `rdws_enviro` e os simuladores já a usavam
   (`gateway:8080`). Antes, qualquer máquina da rede local podia se registrar como serviço ou chamar
@@ -314,4 +319,5 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-258]: https://github.com/RDMSE/rdws_us/issues/258
 [RDWS-259]: https://github.com/RDMSE/rdws_us/issues/259
 [RDWS-265]: https://github.com/RDMSE/rdws_us/issues/265
+[RDWS-268]: https://github.com/RDMSE/rdws_us/issues/268
 [RDWS-272]: https://github.com/RDMSE/rdws_us/issues/272
