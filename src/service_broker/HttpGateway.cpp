@@ -12,7 +12,10 @@
 #include "../shared/utils/response_helper.h"
 #include "Config/GatewayConfig.h"
 
+#include <algorithm>
+#include <array>
 #include <chrono>
+#include <optional>
 #include <rapidjson/stringbuffer.h>
 #include <rapidjson/writer.h>
 #include <sstream>
@@ -24,6 +27,27 @@ namespace servicegateway {
 namespace json = rdws::utils::json;
 
 namespace {
+
+// The fields documentFromRequest adds to the event, and the one injectIdentity adds. A body member
+// of the same name would be kept next to the gateway's (AddMember keeps duplicates) and found first
+// by FindMember: the body could pick the capability, hide the caller's identity (so requireAdmin
+// and requireInternal pass) or replace the URL's path parameters. Such a body is refused.
+constexpr std::array<std::string_view, 11> kReservedBodyFields = {
+    "lambdaEvent", "httpMethod",    "path",           "resource",
+    "body",        "capability",    "headers",        "queryStringParameters",
+    "pathParameters", "lambdaContext", "identity"};
+
+// The first reserved field `body` carries, if any
+std::optional<std::string> reservedBodyField(const rapidjson::Value& body) {
+  for (auto it = body.MemberBegin(); it != body.MemberEnd(); ++it) {
+    const std::string_view name(it->name.GetString(), it->name.GetStringLength());
+    if (std::find(kReservedBodyFields.begin(), kReservedBodyFields.end(), name) !=
+        kReservedBodyFields.end()) {
+      return std::string(name);
+    }
+  }
+  return std::nullopt;
+}
 
 std::string escapePrometheusLabel(const std::string& value) {
   std::string escaped;
@@ -255,6 +279,13 @@ void HttpGateway::registerRoutes() {
       }
     } else {
       bodyCheck.SetObject();
+    }
+    if (const auto field = reservedBodyField(bodyCheck)) {
+      response.status = 400;
+      response.set_content(
+          ResponseHelper::returnError("Reserved field in body: " + *field, response.status),
+          "application/json");
+      return;
     }
 
     // Schema validation (Fase 13b): capabilities with a registered schema (write
@@ -712,6 +743,13 @@ void HttpGateway::registerRoutes() {
       }
     } else {
       bodyCheck.SetObject();
+    }
+    if (const auto field = reservedBodyField(bodyCheck)) {
+      response.status = 400;
+      response.set_content(
+          ResponseHelper::returnError("Reserved field in body: " + *field, response.status),
+          "application/json");
+      return;
     }
 
     // Schema validation (Fase 13b): same registry used by /invoke/:capability —

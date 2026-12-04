@@ -42,6 +42,13 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   `firmware.offer`); a config pendente vai antes, e a oferta no ciclo seguinte. Nenhum firmware declara
   `ota` ainda ([RDWS-248]).
 
+### Segurança
+- O gateway recusa com `400` um body que traga um dos campos que ele mesmo injeta no evento
+  (`capability`, `lambdaContext`, `identity`, `pathParameters` e os demais do evento), nas rotas
+  `/invoke/{capability}` e REST. Antes, o campo do body era o que os serviços liam: com qualquer
+  token válido, dava para escolher outra capability do serviço roteado (inclusive as que devolvem
+  PSKs), passar por admin ou trocar o id da URL ([RDWS-268]).
+
 ### API
 - **`apiVersion` 3.** Os deletes de fazenda, campo, device e sensor apagam em cascata, e agora **só
   apagam com `?preview=false`**. Sem o parâmetro (ou com `true`), respondem `200` com o que iria
@@ -307,3 +314,4 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-258]: https://github.com/RDMSE/rdws_us/issues/258
 [RDWS-259]: https://github.com/RDMSE/rdws_us/issues/259
 [RDWS-265]: https://github.com/RDMSE/rdws_us/issues/265
+[RDWS-268]: https://github.com/RDMSE/rdws_us/issues/268

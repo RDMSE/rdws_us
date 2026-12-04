@@ -134,6 +134,12 @@ Acrescentados depois (estado de 2026-11-10):
 ### Fase 8 - Auth ✅
 - ✅ Autenticação por API key (constant-time comparison) e JWT Bearer (HS256 HMAC).
 - ✅ Propagação de identidade (subject, issuer, claims) para LambdaContext via `injectIdentity`.
+- ✅ Campos reservados (RDWS-268): um body com um dos campos que o gateway injeta no evento
+  (`lambdaEvent`, `httpMethod`, `path`, `resource`, `body`, `capability`, `headers`,
+  `queryStringParameters`, `pathParameters`, `lambdaContext`, `identity`) recebe `400 Reserved field
+  in body: <nome>` em `/invoke/{capability}` e nas rotas REST, antes da validação de schema. Sem isso,
+  o campo do body ficava antes do injetado no documento e era o encontrado pelos serviços: escolhia a
+  capability, escondia a identidade (e `requireAdmin` passava) ou trocava os parâmetros da URL.
 - ✅ Caminhos públicos configuráveis (bypass de auth).
 - ✅ Testes unitários cobrindo API key válida/inválida, JWT válido/expirado/assinatura incorreta.
 
