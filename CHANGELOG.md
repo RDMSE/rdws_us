@@ -72,6 +72,11 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   vinha inteira; agora vêm as `limit` leituras mais recentes dela. Um cliente que lia janelas com
   mais de 1000 leituras precisa pedir um `limit` maior ou dividir a janela ([RDWS-259]).
 
+### Plataforma
+- O build não aplica mais `-fpermissive`, `-Wno-error=narrowing` e `-Wno-error=class-memaccess` a
+  todo o código: eram um contorno para o RapidJSON 1.1.0 no GCC 14, e o GCC 13 do builder (Ubuntu
+  24.04) compila tudo sem eles ([RDWS-275]).
+
 ### Corrigido
 - O broker não trava mais ao tirar do registro um serviço que parou de mandar heartbeat (60 s sem
   PING com o socket ainda aberto), nem quando um serviço se registra de novo com o mesmo id antes de
@@ -333,4 +338,5 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-268]: https://github.com/RDMSE/rdws_us/issues/268
 [RDWS-269]: https://github.com/RDMSE/rdws_us/issues/269
 [RDWS-272]: https://github.com/RDMSE/rdws_us/issues/272
+[RDWS-275]: https://github.com/RDMSE/rdws_us/issues/275
 [RDWS-278]: https://github.com/RDMSE/rdws_us/issues/278
