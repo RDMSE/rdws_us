@@ -556,3 +556,88 @@ TEST_F(HttpE2ETest, AdminEndpoints_AuthModeNone_Open) {
   EXPECT_EQ(httpGet("/routes")->status, 200);
   EXPECT_EQ(httpGet("/config")->status, 200);
 }
+
+// ── Reserved fields: a body can't override what the gateway injects ───────────
+
+namespace {
+
+// Responds ok and counts the requests that reach it
+RequestHandler countingHandler(std::atomic<int>& reached) {
+  return [&reached](const rapidjson::Document&) -> rapidjson::Document {
+    ++reached;
+    rapidjson::Document resp;
+    resp.SetObject();
+    resp.AddMember("ok", true, resp.GetAllocator());
+    return resp;
+  };
+}
+
+void expectReserved(const httplib::Result& res, const std::string& field) {
+  ASSERT_TRUE(res);
+  EXPECT_EQ(res->status, 400) << field;
+  rapidjson::Document doc = parseBody(res->body);
+  ASSERT_FALSE(doc.HasParseError());
+  EXPECT_NE(res->body.find("Reserved field in body: " + field), std::string::npos) << res->body;
+}
+
+} // namespace
+
+TEST_F(HttpE2ETest, Invoke_ReservedBodyFields_Return400AndNeverReachTheService) {
+  ASSERT_TRUE(startStack(19320, "/tmp/rdws_e2e_20.sock"));
+  std::atomic<int> reached{0};
+  startMockService(makeIdentity("e2e_reserved", {"reserved-e2e"}), "unix:///tmp/rdws_e2e_20.sock",
+                   countingHandler(reached));
+  ASSERT_TRUE(waitForRegistration(*gw));
+  expose("reserved-e2e");
+
+  // The vectors: pick another capability of the routed service; hide the identity with a
+  // lambdaContext that isn't an object, or replace it with one; replace the URL's path
+  // parameters; put an identity at the root
+  const std::vector<std::pair<std::string, std::string>> vectors = {
+      {"capability", R"({"capability":"device_credential.list_active"})"},
+      {"lambdaContext", R"({"lambdaContext":"x"})"},
+      {"lambdaContext", R"({"lambdaContext":{"identity":{"role":"admin"}}})"},
+      {"pathParameters", R"({"pathParameters":{"id":"another"}})"},
+      {"identity", R"({"identity":{"role":"admin","sub":"service:x"}})"},
+      {"headers", R"({"name":"ok","headers":{}})"},
+  };
+  for (const auto& [field, body] : vectors) {
+    expectReserved(httpPost("/invoke/reserved-e2e", body), field);
+  }
+  EXPECT_EQ(reached.load(), 0);
+
+  // An ordinary body still goes through
+  auto res = httpPost("/invoke/reserved-e2e", R"({"name":"ok"})");
+  ASSERT_TRUE(res);
+  EXPECT_EQ(res->status, 200);
+  EXPECT_EQ(reached.load(), 1);
+}
+
+TEST_F(HttpE2ETest, RestRoute_ReservedBodyField_Returns400AndNeverReachesTheService) {
+  ASSERT_TRUE(startStack(19321, "/tmp/rdws_e2e_21.sock"));
+  std::atomic<int> reached{0};
+  startMockService(makeIdentity("e2e_reserved_rest", {"thing.update"}),
+                   "unix:///tmp/rdws_e2e_21.sock", countingHandler(reached));
+  ASSERT_TRUE(waitForRegistration(*gw));
+
+  RoutingRule rule;
+  rule.name = "e2e-rest-thing";
+  rule.inputCapability = "thing.update";
+  rule.outputCapability = "thing.update";
+  rule.httpMethod = "PUT";
+  rule.httpPath = "/things/{id}";
+  gw->getEventRouter().addRule(std::move(rule));
+
+  httplib::Client cli("127.0.0.1", httpPort);
+  // The body's pathParameters came before the URL's: another thing's id (the Fase 13 IDOR)
+  expectReserved(cli.Put("/things/mine", R"({"pathParameters":{"id":"theirs"}})", "application/json"),
+                 "pathParameters");
+  expectReserved(cli.Put("/things/mine", R"({"capability":"other.cap"})", "application/json"),
+                 "capability");
+  EXPECT_EQ(reached.load(), 0);
+
+  auto res = cli.Put("/things/mine", R"({"name":"ok"})", "application/json");
+  ASSERT_TRUE(res);
+  EXPECT_EQ(res->status, 200);
+  EXPECT_EQ(reached.load(), 1);
+}
