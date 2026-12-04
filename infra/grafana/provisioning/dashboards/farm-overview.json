@@ -585,6 +585,182 @@
       }
     },
     {
+      "id": 33,
+      "title": "Firmware (OTA)",
+      "type": "table",
+      "description": "Firmware of each device (docs/Plano_OTA.md): the build it runs, its current target and the update state, as GET /devices/{id}/firmware-status derives it. Uses the latest diagnostics of each device, whatever the time range. States: none (no target), applied (runs the target), rejected (the station rejected the target at this try), disabled (OTA not enabled), downloading (the station reported progress), pending (waiting for the station).",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 37
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "rdws-persistence"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "rdws-persistence"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "-- One row per device. State: the same rules as FirmwareService::deriveState\n-- (src/shared/service/FirmwareService.cpp), applied to the same inputs: the current target and the\n-- latest diagnostics snapshot (with boot_count), whatever the time range. Change both together.\nSELECT d.type::text || ' #' || d.id::text AS \"Device\",\n       s.data->>'fw_build' AS \"Running build\",\n       s.data->>'fw_version' AS \"Running version\",\n       CASE WHEN s.data ? 'fw_build' THEN s.timestamp END AS \"Declared at\",\n       CASE\n         WHEN tg.id IS NULL THEN 'none'\n         WHEN s.data ? 'fw_build' AND s.data->>'fw_build' = i.build_id THEN 'applied'\n         -- fw_rej = \"<build>/<try>/<cause>\"; a retry raises the target's attempt (O18)\n         WHEN s.data ? 'fw_build' AND rej.build = i.build_id AND rej.attempt >= tg.attempt\n           THEN 'rejected'\n         WHEN NOT coalesce(df.ota_enabled, false) THEN 'disabled'\n         WHEN s.data ? 'fw_build' AND s.data ? 'ota_pct' THEN 'downloading'\n         ELSE 'pending'\n       END AS \"State\",\n       CASE WHEN s.data ? 'fw_build' THEN (s.data->>'ota_pct')::numeric END AS \"Downloaded (%)\",\n       i.build_id AS \"Target build\",\n       i.version AS \"Target version\",\n       i.variant AS \"Variant\",\n       tg.attempt AS \"Try\",\n       tg.set_at AS \"Target set at\",\n       tg.set_by AS \"Target set by\",\n       coalesce(df.ota_enabled, false) AS \"OTA enabled\",\n       CASE WHEN s.data ? 'fw_build' THEN s.data->>'fw_rej' END AS \"Rejected (build/try/cause)\"\nFROM devices d\nJOIN fields f ON f.id = d.field_id\nLEFT JOIN device_firmware df ON df.device_id = d.id\nLEFT JOIN device_firmware_targets tg ON tg.device_id = d.id AND tg.replaced_at IS NULL\nLEFT JOIN firmware_images i ON i.id = tg.image_id\nLEFT JOIN LATERAL (\n  SELECT t.timestamp, t.data FROM device_telemetry t\n  WHERE t.device_id = d.id AND t.data ? 'boot_count'\n  ORDER BY t.timestamp DESC LIMIT 1\n) s ON true\nLEFT JOIN LATERAL (\n  -- As parseRejection: the try is the leading digits after the first '/', 1 when unreadable\n  SELECT split_part(s.data->>'fw_rej', '/', 1) AS build,\n         CASE WHEN substring(split_part(s.data->>'fw_rej', '/', 2) from '^[0-9]{1,18}') :: bigint\n                   BETWEEN 1 AND 2147483647\n                   AND split_part(s.data->>'fw_rej', '/', 2) !~ '^[0-9]{19}'\n              THEN substring(split_part(s.data->>'fw_rej', '/', 2) from '^[0-9]{1,18}')::int\n              ELSE 1 END AS attempt\n) rej ON true\nWHERE true\n    AND (f.farm_id::text IN (${farm_id:singlequote}))\n    AND (f.id::text IN (${field_id:singlequote}))\n    AND (d.id::text IN (${device_id:singlequote}))\nORDER BY d.id"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "State"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "applied": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "pending": {
+                        "color": "blue",
+                        "index": 1
+                      },
+                      "downloading": {
+                        "color": "blue",
+                        "index": 2
+                      },
+                      "rejected": {
+                        "color": "red",
+                        "index": 3
+                      },
+                      "disabled": {
+                        "color": "text",
+                        "index": 4
+                      },
+                      "none": {
+                        "color": "text",
+                        "index": 5
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Downloaded (%)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Rejected (build/try/cause)"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      }
+    },
+    {
+      "id": 34,
+      "title": "Firmware rejections",
+      "type": "table",
+      "description": "Images the stations rejected in the selected time range (fw_rej in device_telemetry, docs/Plano_OTA.md O11), one row per device, build and try. Causes: sha (the download didn't match), boot (MCUboot refused it: signature, class or downgrade), crash (crashed or hung on trial), twice (reverted twice without proof of failure).",
+      "gridPos": {
+        "h": 6,
+        "w": 24,
+        "x": 0,
+        "y": 45
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "rdws-persistence"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "rdws-persistence"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "-- Each rejection a station declared in the time range (fw_rej = \"<build>/<try>/<cause>\"), with\n-- when it first and last arrived: it stays here after the target changes.\nSELECT min(t.timestamp) AS \"First seen\",\n       max(t.timestamp) AS \"Last seen\",\n       d.type::text || ' #' || d.id::text AS \"Device\",\n       split_part(t.data->>'fw_rej', '/', 1) AS \"Build\",\n       split_part(t.data->>'fw_rej', '/', 2) AS \"Try\",\n       split_part(t.data->>'fw_rej', '/', 3) AS \"Cause\"\nFROM device_telemetry t\nJOIN devices d ON d.id = t.device_id\nJOIN fields f ON f.id = d.field_id\nWHERE $__timeFilter(t.timestamp)\n  AND t.data ? 'fw_rej'\n  AND (f.farm_id::text IN (${farm_id:singlequote}))\n  AND (f.id::text IN (${field_id:singlequote}))\n  AND (d.id::text IN (${device_id:singlequote}))\nGROUP BY d.id, d.type, t.data->>'fw_rej'\nORDER BY \"First seen\" DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Cause"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      }
+    },
+    {
       "id": 32,
       "title": "Firmware crashes",
       "description": "Crash records the stations reported in the selected time range (crash_* in device_telemetry, Plano_Firmware_WeatherNode.md §10), one row per event. PC/LR resolve to file and line with addr2line and the .elf of the build that crashed. Lost = crashes the station couldn't record while an earlier one was pending.",
@@ -593,7 +769,7 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 37
+        "y": 51
       },
       "datasource": {
         "type": "postgres",
@@ -689,7 +865,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 45
+        "y": 59
       },
       "panels": []
     },
@@ -702,7 +878,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 46
+        "y": 60
       },
       "datasource": {
         "type": "postgres",
@@ -735,7 +911,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 46
+        "y": 60
       },
       "datasource": {
         "type": "postgres",
@@ -768,7 +944,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 46
+        "y": 60
       },
       "datasource": {
         "type": "postgres",
@@ -798,7 +974,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 54
+        "y": 68
       },
       "datasource": {
         "type": "postgres",
@@ -831,7 +1007,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 54
+        "y": 68
       },
       "datasource": {
         "type": "postgres",
@@ -862,7 +1038,7 @@
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 62
+        "y": 76
       },
       "datasource": {
         "type": "loki",
