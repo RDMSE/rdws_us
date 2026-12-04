@@ -127,6 +127,16 @@ apareceu num log de debug em 2026-10-02 e ficou sem rotação por falta dessa ro
 | GET      | /sensors/{id}/readings        | sensor_reading.list     | Lista leituras por sensor e janela de tempo    |
 | GET      | /sensors/{id}/readings/{rid}  | sensor_reading.get      | Busca leitura específica por id                |
 
+Lista de leituras (RDWS-259):
+
+- `from` e `to` são opcionais, e cada um inclui o próprio instante: só `from` traz dali em diante,
+  só `to` traz até ali, os dois uma janela, nenhum as mais recentes.
+- A ordem é sempre da mais nova para a mais antiga, e a resposta tem no máximo `limit` leituras:
+  numa janela com mais do que isso, as mais recentes dela.
+- `limit`: padrão 1000, máximo 10000. Um valor que não seja um número inteiro de 1 a 10000 (`abc`,
+  `0`, `-1`, `10001`, `+5`) recebe `400`.
+- Não há paginação: para ir mais para trás, um `to` anterior à leitura mais antiga recebida.
+
 ---
 
 ## Roteamento no EventRouter
@@ -174,7 +184,8 @@ Todos os requests seguem o contrato `LambdaEvent` já estabelecido no gateway.
   "pathParameters": { "id": "7" },
   "queryStringParameters": {
     "from": "2026-06-01T00:00:00Z",
-    "to": "2026-06-17T23:59:59Z"
+    "to": "2026-06-17T23:59:59Z",
+    "limit": "5000"
   }
 }
 ```

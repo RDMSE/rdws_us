@@ -41,10 +41,16 @@ public:
 class FakeReadingRepo : public ISensorReadingRepository {
 public:
   std::optional<std::string> listedSensor;
+  std::string listedFrom;
+  std::string listedTo;
+  int listedLimit = 0;
 
-  std::vector<SensorReading> findBySensorId(const std::string& sensorId, const std::string&,
-                                            const std::string&) override {
+  std::vector<SensorReading> findBySensorId(const std::string& sensorId, const std::string& from,
+                                            const std::string& to, int limit) override {
     listedSensor = sensorId;
+    listedFrom = from;
+    listedTo = to;
+    listedLimit = limit;
     return {};
   }
   std::optional<SensorReading> findInSensor(const std::string& sensorId,
@@ -85,6 +91,37 @@ TEST(SensorReadingService, FindBySensor_SensorServiceDownKeepsItsStatus) {
   Fixture f;
   f.sensors.statusWhenMissing = 503;
   EXPECT_EQ(f.svc.findBySensor(kUnknown).getStatusCode(), 503);
+}
+
+TEST(SensorReadingService, FindBySensor_PassesTheBoundsAsGiven) {
+  Fixture f;
+  ASSERT_TRUE(f.svc.findBySensor(kSensor31, "", "2026-12-01T00:00:00Z").isSuccess());
+  EXPECT_EQ(f.repo.listedFrom, "");
+  EXPECT_EQ(f.repo.listedTo, "2026-12-01T00:00:00Z");
+}
+
+TEST(SensorReadingService, FindBySensor_WithoutLimitUsesTheDefault) {
+  Fixture f;
+  ASSERT_TRUE(f.svc.findBySensor(kSensor31, "2026-11-01T00:00:00Z", "").isSuccess());
+  EXPECT_EQ(f.repo.listedLimit, rdws::sensor_reading::kDefaultReadingLimit);
+}
+
+TEST(SensorReadingService, FindBySensor_TakesALimitUpToTheMaximum) {
+  Fixture f;
+  ASSERT_TRUE(f.svc.findBySensor(kSensor31, "", "", "1").isSuccess());
+  EXPECT_EQ(f.repo.listedLimit, 1);
+  ASSERT_TRUE(f.svc.findBySensor(kSensor31, "", "", "10000").isSuccess());
+  EXPECT_EQ(f.repo.listedLimit, 10000);
+}
+
+TEST(SensorReadingService, FindBySensor_InvalidLimitIs400AndReadsNothing) {
+  for (const std::string limit : {"abc", "0", "-1", "10001", "+5", " 5", "5 ", "12abc", "1.5",
+                                  "99999999999999999999"}) {
+    Fixture f;
+    const auto result = f.svc.findBySensor(kSensor31, "", "", limit);
+    EXPECT_EQ(result.getStatusCode(), 400) << "limit=\"" << limit << "\"";
+    EXPECT_FALSE(f.repo.listedSensor.has_value()) << "limit=\"" << limit << "\"";
+  }
 }
 
 TEST(SensorReadingService, FindInSensor_ReadingOfThatSensor) {

@@ -307,6 +307,20 @@ target_link_libraries(shared_sensor_reading_service_tests PRIVATE
 )
 gtest_discover_tests(shared_sensor_reading_service_tests)
 
+add_executable(shared_sensor_reading_repository_tests
+    test_sensor_reading_repository.cpp
+    ${CMAKE_SOURCE_DIR}/src/shared/repository/SensorReadingRepository.cpp
+)
+target_include_directories(shared_sensor_reading_repository_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/shared
+)
+target_link_libraries(shared_sensor_reading_repository_tests PRIVATE
+    rdws_shared_database
+    gtest_main
+    gtest
+)
+gtest_discover_tests(shared_sensor_reading_repository_tests)
+
 add_executable(shared_refresh_schedule_tests
     test_refresh_schedule.cpp
 )

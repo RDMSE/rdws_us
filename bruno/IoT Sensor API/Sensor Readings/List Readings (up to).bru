@@ -1,0 +1,24 @@
+meta {
+  name: List Readings (up to)
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/sensors/:sensId/readings?to=2026-12-01T00:00:00Z&limit=10
+  body: none
+  auth: bearer
+}
+
+params:query {
+  to: 2026-12-01T00:00:00Z
+  limit: 10
+}
+
+params:path {
+  sensId: {{sensorId}}
+}
+
+auth:bearer {
+  token: {{jwtToken}}
+}

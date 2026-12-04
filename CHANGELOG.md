@@ -43,8 +43,14 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   junto (`counts`: campos, devices, sensores, leituras, telemetria) e não mudam nada. O delete real
   passa a exigir admin e vai para o log com quem pediu e as contagens. Um cliente que apagava com
   `DELETE` simples precisa acrescentar `?preview=false` ([RDWS-251]).
+- `GET /sensors/{id}/readings` aceita `limit` (padrão 1000, máximo 10000; outro valor recebe
+  `400`), que agora vale também com `from` e/ou `to`. Antes, uma janela de tempo não tinha limite e
+  vinha inteira; agora vêm as `limit` leituras mais recentes dela. Um cliente que lia janelas com
+  mais de 1000 leituras precisa pedir um `limit` maior ou dividir a janela ([RDWS-259]).
 
 ### Corrigido
+- `GET /sensors/{id}/readings` só com `to` ignorava o `to` e devolvia as 1000 leituras mais
+  recentes; agora devolve as leituras até ele ([RDWS-259]).
 - Os serviços não caem mais quando o Postgres sobe depois deles (o Docker do host reiniciando, por
   exemplo): a conexão com o banco não é mais exigida na construção, e abre no primeiro uso. Antes,
   seis serviços abortavam e o Docker os reiniciava; agora respondem erro até o banco voltar. O
@@ -294,3 +300,4 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-251]: https://github.com/RDMSE/rdws_us/issues/251
 [RDWS-252]: https://github.com/RDMSE/rdws_us/issues/252
 [RDWS-258]: https://github.com/RDMSE/rdws_us/issues/258
+[RDWS-259]: https://github.com/RDMSE/rdws_us/issues/259

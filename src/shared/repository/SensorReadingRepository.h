@@ -23,10 +23,12 @@ class ISensorReadingRepository {
 public:
   virtual ~ISensorReadingRepository() = default;
 
-  // List readings for a sensor, optionally filtered by time range
+  // A sensor's readings, newest first, at most `limit` of them: with `from` and/or `to` (each
+  // optional, both inclusive), the most recent ones inside that range
   [[nodiscard]] virtual std::vector<SensorReading> findBySensorId(const std::string& sensorId,
-                                                                  const std::string& from = {},
-                                                                  const std::string& to = {}) = 0;
+                                                                  const std::string& from,
+                                                                  const std::string& to,
+                                                                  int limit) = 0;
 
   // A reading only under its own sensor (both internal ids): a reading id is sequential, so
   // looking it up by id alone would let any sensor's path reach any reading
@@ -46,8 +48,9 @@ public:
   explicit SensorReadingRepository(rdws::database::IDatabase& db) : db_(db) {}
 
   [[nodiscard]] std::vector<SensorReading> findBySensorId(const std::string& sensorId,
-                                                          const std::string& from = {},
-                                                          const std::string& to = {}) override;
+                                                          const std::string& from,
+                                                          const std::string& to,
+                                                          int limit) override;
 
   [[nodiscard]] std::optional<SensorReading> findInSensor(const std::string& sensorId,
                                                           const std::string& id) override;
