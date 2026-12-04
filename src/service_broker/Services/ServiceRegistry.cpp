@@ -27,7 +27,7 @@ bool ServiceRegistry::registerService(const ServiceIdentity& identity) {
   // Check if service already exists
   if (identities.contains(identity.serviceId)) {
     logger::info("Service already registered, updating", identity.serviceId);
-    return updateService(identity);
+    return updateLocked(identity);
   }
 
   // Add to main registry
@@ -43,7 +43,10 @@ bool ServiceRegistry::registerService(const ServiceIdentity& identity) {
 
 bool ServiceRegistry::unregisterService(const std::string& serviceId) {
   std::scoped_lock lock(registryMutex);
+  return unregisterLocked(serviceId);
+}
 
+bool ServiceRegistry::unregisterLocked(const std::string& serviceId) {
   const auto it = identities.find(serviceId);
   if (it == identities.end()) {
     return false;
@@ -61,7 +64,10 @@ bool ServiceRegistry::unregisterService(const std::string& serviceId) {
 
 bool ServiceRegistry::updateService(const ServiceIdentity& identity) {
   std::scoped_lock lock(registryMutex);
+  return updateLocked(identity);
+}
 
+bool ServiceRegistry::updateLocked(const ServiceIdentity& identity) {
   const auto it = identities.find(identity.serviceId);
   if (it == identities.end()) {
     return false;
@@ -292,7 +298,7 @@ void ServiceRegistry::removeUnhealthyServices(std::chrono::seconds timeout) {
 
   for (const auto& serviceId : toRemove) {
     logger::warn("Removing unhealthy service", serviceId);
-    unregisterService(serviceId);
+    unregisterLocked(serviceId);
   }
 }
 
