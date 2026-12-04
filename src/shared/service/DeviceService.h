@@ -38,6 +38,10 @@ public:
   // never sent any. The handler looks the device up (404 when missing).
   [[nodiscard]] std::optional<rdws::device_telemetry::DiagnosticsSnapshot>
   diagnostics(const Device& device);
+  // When the device first declared `build` at or after `since` (both validated by the caller);
+  // nullopt when it didn't
+  [[nodiscard]] std::optional<std::string>
+  firstDeclaration(const Device& device, const std::string& build, const std::string& since);
 
 private:
   IDeviceRepository& repo_;

@@ -40,6 +40,13 @@ public:
   // nullopt when the device never sent diagnostics.
   [[nodiscard]] virtual std::optional<DiagnosticsSnapshot>
   latestDiagnostics(const std::string& deviceId) = 0;
+
+  // When the device first declared `build` (fw_build in a diagnostics snapshot) at or after
+  // `since` (ISO 8601 UTC), as ISO 8601 UTC; nullopt when it didn't. The soak of a rollout wave
+  // counts from there (Plano_OTA.md O17).
+  [[nodiscard]] virtual std::optional<std::string>
+  firstDeclaration(const std::string& deviceId, const std::string& build,
+                   const std::string& since) = 0;
 };
 
 class DeviceTelemetryRepository : public IDeviceTelemetryRepository {
@@ -54,6 +61,9 @@ public:
   [[nodiscard]] bool deleteOlderThan(int days) override;
   [[nodiscard]] std::optional<DiagnosticsSnapshot>
   latestDiagnostics(const std::string& deviceId) override;
+  [[nodiscard]] std::optional<std::string> firstDeclaration(const std::string& deviceId,
+                                                            const std::string& build,
+                                                            const std::string& since) override;
 
 private:
   rdws::database::IDatabase& db_;

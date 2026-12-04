@@ -10,6 +10,7 @@
 #include <optional>
 #include <rapidjson/document.h>
 #include <string>
+#include <utility>
 
 namespace servicegateway {
 class ServiceClient;
@@ -32,6 +33,9 @@ public:
   [[nodiscard]] rdws::device_config::DeclaredLookup declared(const std::string& deviceId) override;
   [[nodiscard]] rdws::firmware::DeclaredFirmwareLookup
   declaredFirmware(const std::string& deviceId) override;
+  [[nodiscard]] rdws::firmware::FirstDeclarationLookup
+  firstDeclared(const std::string& deviceId, const std::string& build,
+                const std::string& since) override;
 
 private:
   // The capability's answer: a failure, or the snapshot ({"timestamp", "data"}; data is null when
@@ -44,6 +48,11 @@ private:
     const rapidjson::Value* data = nullptr;
   };
   [[nodiscard]] std::unique_ptr<Snapshot> snapshot(const std::string& deviceId);
+  // Calls `capability` for the device (and, for device.firmware_since, a build and since); `body`
+  // is the answer's data, `data` is left for the caller
+  [[nodiscard]] std::unique_ptr<Snapshot>
+  ask(const std::string& capability, const std::string& deviceId,
+      const std::optional<std::pair<std::string, std::string>>& build);
 
   const std::unique_ptr<servicegateway::ServiceClient>& client_;
 };

@@ -80,6 +80,13 @@ public:
     askedFor = deviceId;
     return DiagnosticsSnapshot{.timestamp = "2026-11-12T10:00:00Z", .dataJson = "{}"};
   }
+  std::optional<std::string> firstDeclaration(const std::string& deviceId, const std::string& build,
+                                              const std::string& since) override {
+    askedFor = deviceId;
+    firstAsked = build + "@" + since;
+    return std::string("2026-12-04T10:20:28Z");
+  }
+  std::string firstAsked;
 };
 
 struct Fixture {
@@ -148,4 +155,13 @@ TEST(DeviceService, Diagnostics_ReadsTelemetryByTheInternalId) {
   const Device device{.id = "12", .publicId = kDevice};
   ASSERT_TRUE(f.svc.diagnostics(device).has_value());
   EXPECT_EQ(f.telemetry.askedFor, "12"); // device_telemetry is keyed by the internal id
+}
+
+TEST(DeviceService, FirstDeclaration_ReadsTelemetryByTheInternalId) {
+  Fixture f;
+  const Device device{.id = "12", .publicId = kDevice};
+  EXPECT_EQ(f.svc.firstDeclaration(device, "88617c1940aa8b12", "2026-12-04T09:23:00Z"),
+            "2026-12-04T10:20:28Z");
+  EXPECT_EQ(f.telemetry.askedFor, "12");
+  EXPECT_EQ(f.telemetry.firstAsked, "88617c1940aa8b12@2026-12-04T09:23:00Z");
 }

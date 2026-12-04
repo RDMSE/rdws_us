@@ -84,4 +84,10 @@ DeviceService::diagnostics(const Device& device) {
   return telemetry_.latestDiagnostics(device.id); // device_telemetry is keyed by the internal id
 }
 
+std::optional<std::string> DeviceService::firstDeclaration(const Device& device,
+                                                           const std::string& build,
+                                                           const std::string& since) {
+  return telemetry_.firstDeclaration(device.id, build, since);
+}
+
 } // namespace rdws::device

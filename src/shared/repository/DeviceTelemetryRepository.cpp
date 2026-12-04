@@ -45,4 +45,20 @@ DeviceTelemetryRepository::latestDiagnostics(const std::string& deviceId) {
   return DiagnosticsSnapshot{.timestamp = rs->getString("ts"), .dataJson = rs->getString("data")};
 }
 
+std::optional<std::string> DeviceTelemetryRepository::firstDeclaration(const std::string& deviceId,
+                                                                       const std::string& build,
+                                                                       const std::string& since) {
+  // On UNIQUE(device_id, timestamp): a range of one device's rows from `since` on
+  const std::string query =
+      "SELECT to_char(min(timestamp) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS ts "
+      "FROM device_telemetry "
+      "WHERE device_id = $1 AND timestamp >= $3::timestamptz AND data ? 'boot_count' "
+      "AND data->>'fw_build' = $2";
+  auto rs = db_.execQuery(query, {deviceId, build, since});
+  if (!rs->next() || rs->isNull("ts")) {
+    return std::nullopt;
+  }
+  return rs->getString("ts");
+}
+
 } // namespace rdws::device_telemetry
