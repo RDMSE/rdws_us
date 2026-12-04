@@ -36,7 +36,9 @@ services:
         limits:
           memory: 96M
     ports:
-      - "8080:8080" # TCP — backends registry (ServiceGateway)
+      # 8080 (TCP, backends registry) stays on the Docker network: the services, rdws_enviro and
+      # the simulators all use gateway:8080. Published on the host, any machine on the LAN could
+      # register as a service or call any capability, with no token.
       - "3001:3001" # HTTP — gateway API
     environment:
       RDWS_SERVICE: service_gateway_http

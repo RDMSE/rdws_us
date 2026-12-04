@@ -6,6 +6,9 @@
 #include "../../shared/utils/json_helper.h"
 
 #include <atomic>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
 #include <chrono>
 #include <filesystem>
 #include <memory>
@@ -274,7 +277,7 @@ TEST_F(GatewayIntegrationTest, ServiceDisconnects_InFlight_RequestFails) {
 //
 // Regressão: ServiceGateway::closeConnection não removia a entrada de
 // activeConnections nem fechava o fd no SO. Numa reconexão do mesmo serviço,
-// sendDirectRequest (que itera o map em ordem ascendente de fd) quase sempre
+// connectedFd (que itera o map em ordem ascendente de fd) quase sempre
 // encontrava a entrada antiga e morta antes da nova, roteando a mensagem pro
 // buraco — sem erro, sem timeout, silenciosamente perdida. Só aparecia após a
 // PRIMEIRA reconexão (deploy, restart, crash), nunca na conexão inicial.
@@ -839,4 +842,54 @@ TEST_F(GatewayIntegrationTest, RequestsOverTheCap_Get503AtOnce) {
   EXPECT_EQ(gw->waitForResponse(after, std::chrono::milliseconds(5000)).statusCode, 200);
   EXPECT_TRUE(waitUntil([this] { return client->currentLoad() == 0; }));
   EXPECT_EQ(client->totalRequests(), 3u);
+}
+
+// ---------------------------------------------------------------------------
+// A RESPONSE only completes a request from the connection it was sent to: request ids are
+// sequential, so any connection to the broker could otherwise answer for a service
+// ---------------------------------------------------------------------------
+TEST_F(GatewayIntegrationTest, ResponseFromAnotherConnection_IsIgnored) {
+  const std::string sock = "/tmp/rdws_gw_integ_272.sock";
+  ASSERT_TRUE(startGateway(19216, sock));
+
+  auto release = std::make_shared<std::atomic<bool>>(false);
+  startClient(makeIdentity("integ_bound_001", {"bound"}), "unix://" + sock);
+  client->setRequestHandler([release](const rapidjson::Document&) {
+    for (int i = 0; i < 500 && !release->load(); ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    rapidjson::Document resp;
+    resp.SetObject();
+    resp.AddMember("result", "real", resp.GetAllocator());
+    return resp;
+  });
+  ASSERT_TRUE(waitForRegistration(*gw));
+
+  rapidjson::Document payload;
+  payload.SetObject();
+  const std::string requestId = gw->sendRequest("bound", payload);
+  ASSERT_FALSE(requestId.empty());
+
+  // Another connection, never identified, answers first with the guessed id
+  const int rogue = ::socket(AF_UNIX, SOCK_STREAM, 0);
+  ASSERT_GE(rogue, 0);
+  sockaddr_un addr{};
+  addr.sun_family = AF_UNIX;
+  std::snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", sock.c_str());
+  ASSERT_EQ(::connect(rogue, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)), 0);
+  const std::string forged =
+      R"({"type":"RESPONSE","requestId":")" + requestId + R"(","data":{"result":"rogue"}})" + "\n";
+  ASSERT_EQ(::send(rogue, forged.data(), forged.size(), MSG_NOSIGNAL),
+            static_cast<ssize_t>(forged.size()));
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  *release = true;
+
+  const PendingRequest result = gw->waitForResponse(requestId, std::chrono::milliseconds(5000));
+  ::close(rogue);
+
+  ASSERT_EQ(result.state, RequestState::COMPLETED);
+  rapidjson::Document resp;
+  resp.Parse(result.responsePayload.c_str());
+  ASSERT_FALSE(resp.HasParseError());
+  EXPECT_EQ(json::getString(resp, "result").value_or(""), "real");
 }

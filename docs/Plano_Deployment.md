@@ -332,6 +332,8 @@ documento para detalhes.
 ## 4. GitHub Actions
 
 - **Runner self-hosted** registrado no homelab (setup manual, fora do escopo do CI em si).
+  PRs de fork só rodam depois de aprovados (`all_external_contributors` nas configurações de
+  Actions do repositório): o runner tem acesso ao homelab.
 Como está em 2026-11-17 (RDWS-205; o desenho original previa um `build.yml` e o deploy de
 QA por `pull`, o que voltou a valer):
 
@@ -384,7 +386,9 @@ de CI/CD — servindo de referência para a implementação e para sessões futu
    gateway por enquanto; demais containers entram nos próximos passos desta lista).
    - `RDWS_AUTH_MODE=jwt` via env (`RDWS_JWT_SECRET` obrigatório, lido de `.env.qa`
      — não versionado; template em `.env.qa.example`).
-   - Portas 8080 (TCP, registro de backends) e 3001 (HTTP) publicadas no host.
+   - Porta 3001 (HTTP) publicada no host. A 8080 (TCP, registro de backends) fica só na rede do
+     Docker (RDWS-272): os serviços, o rdws_enviro e os simuladores usam `gateway:8080`, e o broker
+     não autentica quem se conecta nela. No dev ela continua publicada, para os serviços rodados da IDE.
    - `routes.json` persistido em volume nomeado (`gateway_data`), sobrevive a restart.
    - Validado: `docker compose -f docker-compose.qa-app.yml --env-file .env.qa up -d --build`
      sobe o gateway com auth JWT ativo (confirmado no log `auth=jwt`).
