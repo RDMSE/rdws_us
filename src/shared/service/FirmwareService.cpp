@@ -124,6 +124,8 @@ std::string toString(UpdateState state) {
   return "unknown";
 }
 
+// The "Firmware (OTA)" table of Farm Overview (infra/grafana) applies these rules in SQL: change
+// both together
 UpdateState deriveState(const DeviceFirmware& device,
                         const std::optional<DeclaredFirmware>& declared) {
   if (!device.target) {

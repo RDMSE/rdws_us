@@ -22,6 +22,11 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
 - "Ingestion delay" (Farm Overview) passa a mostrar o atraso real, a idade da leitura mais nova de
   cada ciclo de envio, em vez do intervalo de envio; o painel novo **"Uplink backlog"** mostra o
   quanto a estação ficou para trás além do intervalo esperado ([RDWS-236]).
+- Farm Overview, linha Device Health: a tabela **"Firmware (OTA)"** mostra, por device, o build que
+  roda, o alvo, se o OTA está habilitado, a rejeição atual e o estado da atualização, com as mesmas
+  regras de `GET /devices/{id}/firmware-status` (`none`, `pending`, `downloading`, `applied`,
+  `rejected`, `disabled`). A tabela **"Firmware rejections"** lista as imagens que cada estação
+  rejeitou no período, com a causa (`sha`, `boot`, `crash`, `twice`) ([RDWS-265]).
 
 ### Firmware (OTA)
 - Registro de imagens de firmware e alvo por device, base da atualização pela rede
@@ -301,3 +306,4 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-252]: https://github.com/RDMSE/rdws_us/issues/252
 [RDWS-258]: https://github.com/RDMSE/rdws_us/issues/258
 [RDWS-259]: https://github.com/RDMSE/rdws_us/issues/259
+[RDWS-265]: https://github.com/RDMSE/rdws_us/issues/265
