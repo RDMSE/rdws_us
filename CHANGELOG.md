@@ -41,6 +41,13 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   port, try}}` quando deve baixar uma imagem. Quem decide é o `firmware_service` (capability interna
   `firmware.offer`); a config pendente vai antes, e a oferta no ciclo seguinte. Nenhum firmware declara
   `ota` ainda ([RDWS-248]).
+- Rollout em ondas: uma imagem, uma lista ordenada de ondas de devices, a primeira sendo o canário.
+  Schema **V24** (`firmware_rollouts`, `firmware_rollout_waves`, `firmware_rollout_devices`) e as
+  rotas `/firmware-rollouts` (criar, listar, ler, `release`, `stop`), só para admin. Cada onda sai só
+  pelo `release` do admin, e só depois de todo device das ondas já liberadas rodar a imagem pelo soak
+  (`soakSeconds`, 24 h por padrão); liberar define o alvo e não habilita o OTA. O rollout para sozinho
+  quando um device rejeita a imagem. O início do soak vem do `device_service`, pela capability interna
+  nova `device.firmware_since` ([RDWS-278]).
 
 ### Segurança
 - O gateway recusa com `400` um body que traga um dos campos que ele mesmo injeta no evento
@@ -321,3 +328,4 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-265]: https://github.com/RDMSE/rdws_us/issues/265
 [RDWS-268]: https://github.com/RDMSE/rdws_us/issues/268
 [RDWS-272]: https://github.com/RDMSE/rdws_us/issues/272
+[RDWS-278]: https://github.com/RDMSE/rdws_us/issues/278

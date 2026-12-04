@@ -102,14 +102,43 @@ device_firmware_targets                      uma linha por alvo definido; a atua
 Um alvo retirado (`withdrawn_at`) deixa de ser oferecido, e as imagens já instaladas não mudam. Os alvos
 antigos ficam: uma imagem ruim que chegou a uma estação precisa ser rastreável.
 
-**O4, O17. Nunca a frota toda.** O alvo é por device e manual, e não há chamada que atinja vários. Em
-duas camadas:
+**O4, O17. Nunca a frota toda.** O alvo é por device e manual; a única chamada que atinge vários é a
+liberação de uma onda, uma de cada vez. Em duas camadas:
 
 1. **Fase 1.** Todo device nasce com `ota_enabled = false`. Sem permissão ele não recebe oferta, mesmo com
    alvo. O admin habilita um a um.
 2. **Fase 8.** Uma imagem, uma lista ordenada de **ondas**; a primeira é o canário. A seguinte só sai por
    ação do admin, depois de a anterior ficar `applied` por um tempo, e **para sozinha** se algum device
    rejeitar ou reverter. Ela usa as mesmas tabelas de alvo.
+
+### Rollout em ondas (fase 8)
+
+Schema V24: `firmware_rollouts`, `firmware_rollout_waves`, `firmware_rollout_devices`. Do
+`firmware_service`, como o alvo.
+
+- **Criar** não libera nada. Cada device entra em uma onda só, e em um rollout ativo só. As checagens são
+  as do alvo de um device: imagem retirada, `bench` sem `allowBench`, classe declarada diferente (sem
+  classe declarada, um aviso).
+- **Liberar** é sempre do admin, a primeira onda inclusive. Define a imagem como alvo de cada device
+  da onda pelo `set_firmware_target`, como o `PUT .../firmware-target`, e **não habilita o OTA**: o
+  device sem permissão fica `disabled` e segura a onda seguinte até o admin habilitar.
+- **Soak.** A onda seguinte só sai quando todo device das ondas liberadas roda a imagem há pelo menos
+  `soakSeconds` (padrão 24 h, de 0 a 30 dias). O início conta da primeira vez que o device declarou o
+  build depois da liberação da sua onda, pelo `device_telemetry` (capability interna
+  `device.firmware_since`, do `device_service`). Sem esse início, o device conta como ainda no soak: a
+  onda espera em vez de sair cedo. Não há atalho; para pular o soak, cria-se o rollout com `soakSeconds`
+  0.
+- **Para sozinho** quando um device liberado rejeita a tentativa atual do alvo (`fw_rej`), com o motivo
+  `rejected by device <id> (<fw_rej>)`. Parado é final; os alvos já definidos ficam, e quem quiser os
+  desfaz por device. O `stop` do admin faz o mesmo.
+- **Termina** (`done`) quando a última onda saiu e todos os seus devices rodam a imagem; a última não
+  espera o soak.
+- **Saiu do rollout** (`left`): o admin trocou ou removeu o alvo do device à mão. Não segura nem conta.
+- Parar e terminar são descobertos quando o rollout é lido ou liberado, e gravados nessa hora
+  (`ended_by` = `firmware_service`). Não há tarefa em segundo plano.
+
+Estados do device no rollout: `waiting` (onda não liberada), `left`, `disabled`, `pending`,
+`downloading`, `soaking` (roda a imagem, há menos que o soak), `applied`, `rejected`.
 
 **O15. Variante.** A de bancada (`bench`) traz comandos destrutivos (`rdws fault`, `img erase`). Não se
 confia na atenção de quem escolhe: o servidor recusa definir um alvo `bench` sem `allowBench: true`, e a
@@ -143,6 +172,10 @@ fazem sentido.
 | `POST /devices/{id}/firmware-target/retry` | Nova tentativa depois de uma rejeição (O18) |
 | `PUT /devices/{id}/firmware-ota` | Habilita ou desabilita (`ota_enabled`) |
 | `GET /devices/{id}/firmware-status` | Imagem declarada, alvo, permissão e estado |
+| `POST /firmware-rollouts` | Cria um rollout (imagem, ondas, `allowBench`, `soakSeconds`); nada sai |
+| `GET /firmware-rollouts`, `GET /firmware-rollouts/{id}` | Rollouts; um, com o estado de cada device e quem segura a próxima onda |
+| `POST /firmware-rollouts/{id}/release` | Libera a próxima onda |
+| `POST /firmware-rollouts/{id}/stop` | Para; os alvos já definidos ficam |
 
 Estado derivado do que a estação declara, nunca gravado à mão: `none` (sem alvo), `disabled` (com alvo,
 sem permissão), `pending` (alvo diferente do declarado), `downloading`, `rejected` (o device declarou

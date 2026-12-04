@@ -1,6 +1,9 @@
 add_executable(firmware_service AppFirmwareService.cpp
     FirmwareCoapServer.cpp
     ${CMAKE_SOURCE_DIR}/src/shared/repository/FirmwareRepository.cpp
+    ${CMAKE_SOURCE_DIR}/src/shared/repository/FirmwareRolloutRepository.cpp
+    ${CMAKE_SOURCE_DIR}/src/shared/service/FirmwareRollout.cpp
+    ${CMAKE_SOURCE_DIR}/src/shared/service/FirmwareRolloutService.cpp
     ${CMAKE_SOURCE_DIR}/src/shared/service/FirmwareService.cpp
     ${CMAKE_SOURCE_DIR}/src/shared/service/client/DeviceDiagnosticsClient.cpp
 )

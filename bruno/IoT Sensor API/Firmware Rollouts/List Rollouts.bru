@@ -1,0 +1,15 @@
+meta {
+  name: List Rollouts
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/firmware-rollouts
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{jwtToken}}
+}

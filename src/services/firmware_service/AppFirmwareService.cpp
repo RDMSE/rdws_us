@@ -6,10 +6,11 @@
 // docs/Plano_OTA.md). Capabilities, all admin only over HTTP:
 //   firmware_image.create / list / withdraw
 //   firmware_target.set / retry, firmware_ota.set, firmware.status
+//   firmware_rollout.create / list / get / release / stop (waves of devices, O17)
 // and firmware.offer, internal only (no route): asked by the ingestion with what a station declared,
 // it says which image to offer in the 2.04 (O3).
-// Path parameter {id} is a public id (UUID): the image's or the device's. No route reaches more than
-// one device (O17).
+// Path parameter {id} is a public id (UUID): the image's, the device's or the rollout's. Only a
+// rollout reaches more than one device, a wave at a time (O17).
 //
 // The image files come from a read-only volume (FIRMWARE_IMAGES_DIR), filled by the publish script.
 // FirmwareCoapServer delivers them to the stations (GET /fw, CoAP/DTLS), in a thread of its own, with
@@ -25,6 +26,8 @@
 #include "../../shared/firmware/image_delivery.h"
 #include "../../shared/firmware/target_delivery.h"
 #include "../../shared/repository/FirmwareRepository.h"
+#include "../../shared/repository/FirmwareRolloutRepository.h"
+#include "../../shared/service/FirmwareRolloutService.h"
 #include "../../shared/service/FirmwareService.h"
 #include "../../shared/service/client/DeviceDiagnosticsClient.h"
 #include "../../shared/utils/authorization.h"
@@ -113,6 +116,8 @@ private:
   // Binds to `client` (still unset here): asks device_service, through the gateway
   rdws::device::DeviceDiagnosticsClient declaredSource_;
   FirmwareService svc_;
+  FirmwareRolloutRepository rolloutRepo_;
+  FirmwareRolloutService rollouts_;
 
   // Delivery: used by the CoAP thread only, but the credentials
   rdws::database::PostgreSQLDatabase deliveryDb_;
@@ -129,7 +134,8 @@ public:
   AppFirmwareService(const std::string& serviceId, const std::string& machineName,
                      std::string broker)
       : gatewayAddress(std::move(broker)), repo_(db_), store_(imagesDirectory()),
-        declaredSource_(client), svc_(repo_, store_, declaredSource_), deliveryRepo_(deliveryDb_),
+        declaredSource_(client), svc_(repo_, store_, declaredSource_), rolloutRepo_(db_),
+        rollouts_(repo_, rolloutRepo_, declaredSource_), deliveryRepo_(deliveryDb_),
         targets_(deliveryRepo_),
         delivery_(targets_, store_,
                   envNumber("FIRMWARE_MAX_DOWNLOADS", kDefaultMaxDownloads, 1000)),
@@ -148,7 +154,10 @@ public:
     identity.capabilities = {"firmware_image.create", "firmware_image.list",
                              "firmware_image.withdraw", "firmware_target.set",
                              "firmware_target.retry",  "firmware_ota.set",
-                             "firmware.status",        "firmware.offer"};
+                             "firmware.status",        "firmware.offer",
+                             "firmware_rollout.create", "firmware_rollout.list",
+                             "firmware_rollout.get",    "firmware_rollout.release",
+                             "firmware_rollout.stop"};
   }
 
   // False when the delivery couldn't start
@@ -252,6 +261,26 @@ private:
             {"firmware.status", handleStatus},
             {"firmware.offer", [this](const CapabilityContext& ctx, FirmwareService& svc) {
                return handleOffer(ctx, svc, offerPort_);
+             }},
+            {"firmware_rollout.create",
+             [this](const CapabilityContext& ctx, FirmwareService&) {
+               return handleRolloutCreate(ctx, rollouts_);
+             }},
+            {"firmware_rollout.list",
+             [this](const CapabilityContext& ctx, FirmwareService&) {
+               return handleRolloutList(ctx, rollouts_);
+             }},
+            {"firmware_rollout.get",
+             [this](const CapabilityContext& ctx, FirmwareService&) {
+               return handleRolloutGet(ctx, rollouts_);
+             }},
+            {"firmware_rollout.release",
+             [this](const CapabilityContext& ctx, FirmwareService&) {
+               return handleRolloutChange(ctx, rollouts_, true);
+             }},
+            {"firmware_rollout.stop",
+             [this](const CapabilityContext& ctx, FirmwareService&) {
+               return handleRolloutChange(ctx, rollouts_, false);
              }},
         };
 
@@ -519,6 +548,195 @@ private:
       }
       return obj.take();
     });
+  }
+
+  template <typename Alloc>
+  [[nodiscard]] static rapidjson::Value rolloutJson(const RolloutView& view, Alloc& alloc) {
+    const auto& r = view.rollout;
+    const auto& e = view.evaluation;
+    const auto textOrNull = [&](JsonObj& obj, const char* key, const std::string& text) {
+      if (text.empty()) {
+        obj.setNull(key);
+      } else {
+        obj.set(key, text);
+      }
+    };
+    JsonObj image(alloc);
+    image.set("id", r.image.publicId)
+        .set("buildId", r.image.buildId)
+        .set("version", r.image.version)
+        .set("variant", r.image.variant);
+    JsonObj obj(alloc);
+    obj.set("id", r.publicId)
+        .setValue("image", image.take())
+        .set("allowBench", r.allowBench)
+        .set("soakSeconds", static_cast<int>(r.soak.count()))
+        .set("state", toString(e.state));
+    textOrNull(obj, "stopReason", e.stopReason);
+    obj.set("createdAt", r.createdAt).set("createdBy", r.createdBy);
+    textOrNull(obj, "endedAt", r.endedAt);
+    textOrNull(obj, "endedBy", r.endedBy);
+
+    rapidjson::Value waves(rapidjson::kArrayType);
+    for (const auto& wave : r.waves) {
+      JsonObj w(alloc);
+      w.set("ordinal", wave.ordinal);
+      if (wave.releasedAt) {
+        w.set("releasedAt", formatUtc(*wave.releasedAt)).set("releasedBy", wave.releasedBy);
+      } else {
+        w.setNull("releasedAt").setNull("releasedBy");
+      }
+      rapidjson::Value devices(rapidjson::kArrayType);
+      for (const auto& device : e.devices) {
+        if (device.wave != wave.ordinal) {
+          continue;
+        }
+        JsonObj d(alloc);
+        d.set("id", device.devicePublicId).set("state", toString(device.state));
+        textOrNull(d, "rejection", device.rejection);
+        if (device.soakEnds) {
+          d.set("soakEnds", formatUtc(*device.soakEnds));
+        } else {
+          d.setNull("soakEnds");
+        }
+        devices.PushBack(d.take(), alloc);
+      }
+      w.setValue("devices", std::move(devices));
+      waves.PushBack(w.take(), alloc);
+    }
+    obj.setValue("waves", std::move(waves));
+    if (e.nextWave) {
+      obj.set("nextWave", *e.nextWave);
+    } else {
+      obj.setNull("nextWave");
+    }
+    obj.set("canRelease", e.canRelease);
+    rapidjson::Value blocking(rapidjson::kArrayType);
+    for (const auto& device : e.blocking) {
+      blocking.PushBack(rapidjson::Value(device.c_str(), alloc), alloc);
+    }
+    obj.setValue("blocking", std::move(blocking));
+    rapidjson::Value warnings(rapidjson::kArrayType);
+    for (const auto& warning : view.warnings) {
+      warnings.PushBack(rapidjson::Value(warning.c_str(), alloc), alloc);
+    }
+    obj.setValue("warnings", std::move(warnings));
+    return obj.take();
+  }
+
+  // {"imageId", "waves": [["<device uuid>", ...], ...], "allowBench"?, "soakSeconds"?}
+  static rapidjson::Document handleRolloutCreate(const CapabilityContext& ctx,
+                                                 FirmwareRolloutService& rollouts) {
+    const auto& req = ctx.request;
+    RolloutRequest request;
+    request.imagePublicId = json::getString(req, "imageId").value_or("");
+    if (!isUuid(request.imagePublicId)) {
+      return ResponseHelper::returnErrorDoc("Missing/invalid field: imageId must be a UUID", 400);
+    }
+    const auto* waves = json::getArray(req, "waves");
+    if (waves == nullptr) {
+      return ResponseHelper::returnErrorDoc("Missing/invalid field: waves must be an array of "
+                                            "arrays of device ids",
+                                            400);
+    }
+    for (const auto& wave : waves->GetArray()) {
+      if (!wave.IsArray()) {
+        return ResponseHelper::returnErrorDoc("Invalid field: every wave must be an array", 400);
+      }
+      auto& ids = request.waves.emplace_back();
+      for (const auto& device : wave.GetArray()) {
+        if (!device.IsString() || !isUuid(device.GetString())) {
+          return ResponseHelper::returnErrorDoc("Invalid field: device ids must be UUIDs", 400);
+        }
+        ids.emplace_back(device.GetString());
+      }
+    }
+    if (req.HasMember("allowBench")) {
+      const auto allow = json::getBool(req, "allowBench");
+      if (!allow) {
+        return ResponseHelper::returnErrorDoc("Invalid field: allowBench must be a boolean", 400);
+      }
+      request.allowBench = *allow;
+    }
+    if (req.HasMember("soakSeconds")) {
+      const auto& soak = req["soakSeconds"];
+      if (!soak.IsInt()) {
+        return ResponseHelper::returnErrorDoc("Invalid field: soakSeconds must be a whole number",
+                                              400);
+      }
+      request.soakSeconds = soak.GetInt();
+    }
+    const auto by = json::getActorSubjectOrDefault(req);
+    const auto result = [&] {
+      auto t = ctx.profiler.scoped("create");
+      return rollouts.create(request, by);
+    }();
+    if (!result.isSuccess()) {
+      return errorOf(result);
+    }
+    logger::info("firmware rollout created",
+                 result.getData().rollout.publicId + " image=" + request.imagePublicId +
+                     " waves=" + std::to_string(request.waves.size()) + " by " + by);
+    return ResponseHelper::returnDataDoc(
+        [&](auto& alloc) { return rolloutJson(result.getData(), alloc); }, 201);
+  }
+
+  // Without each device's state for the stopped and done ones
+  static rapidjson::Document handleRolloutList(const CapabilityContext& ctx,
+                                               FirmwareRolloutService& rollouts) {
+    const auto result = [&] {
+      auto t = ctx.profiler.scoped("list");
+      return rollouts.list();
+    }();
+    if (!result.isSuccess()) {
+      return errorOf(result);
+    }
+    return ResponseHelper::returnDataDoc([&](auto& alloc) {
+      rapidjson::Value list(rapidjson::kArrayType);
+      for (const auto& view : result.getData()) {
+        list.PushBack(rolloutJson(view, alloc), alloc);
+      }
+      return list;
+    });
+  }
+
+  static rapidjson::Document handleRolloutGet(const CapabilityContext& ctx,
+                                              FirmwareRolloutService& rollouts) {
+    auto id = pathId(ctx.request);
+    if (auto* error = std::get_if<rapidjson::Document>(&id)) {
+      return std::move(*error);
+    }
+    const auto result = [&] {
+      auto t = ctx.profiler.scoped("get");
+      return rollouts.get(std::get<std::string>(id));
+    }();
+    if (!result.isSuccess()) {
+      return errorOf(result);
+    }
+    return ResponseHelper::returnDataDoc(
+        [&](auto& alloc) { return rolloutJson(result.getData(), alloc); });
+  }
+
+  // Releases the next wave, or stops the rollout
+  static rapidjson::Document handleRolloutChange(const CapabilityContext& ctx,
+                                                 FirmwareRolloutService& rollouts, bool release) {
+    auto id = pathId(ctx.request);
+    if (auto* error = std::get_if<rapidjson::Document>(&id)) {
+      return std::move(*error);
+    }
+    const auto& rolloutId = std::get<std::string>(id);
+    const auto by = json::getActorSubjectOrDefault(ctx.request);
+    const auto result = [&] {
+      auto t = ctx.profiler.scoped(release ? "release" : "stop");
+      return release ? rollouts.release(rolloutId, by) : rollouts.stop(rolloutId, by);
+    }();
+    if (!result.isSuccess()) {
+      return errorOf(result);
+    }
+    logger::info(release ? "firmware rollout wave released" : "firmware rollout stopped",
+                 rolloutId + " by " + by);
+    return ResponseHelper::returnDataDoc(
+        [&](auto& alloc) { return rolloutJson(result.getData(), alloc); });
   }
 };
 

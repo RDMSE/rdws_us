@@ -1,0 +1,40 @@
+meta {
+  name: Create Rollout
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/firmware-rollouts
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{jwtToken}}
+}
+
+body:json {
+  {
+    "imageId": "{{firmwareImageId}}",
+    "waves": [
+      ["{{deviceId}}"],
+      ["<device UUID of the second wave>"]
+    ],
+    "allowBench": false,
+    "soakSeconds": 86400
+  }
+}
+
+script:post-response {
+  if (res.status === 201 && res.body.data && res.body.data.id) {
+    bru.setVar("rolloutId", res.body.data.id);
+  }
+}
+
+docs {
+  Nothing goes out yet: Release Wave sends the first wave (the canary). The first wave is the
+  canary; soakSeconds (0 to 2592000, 24 h when left out) is how long every device of the released
+  waves must run the image before the next wave may go out. Releasing doesn't enable OTA: each
+  device still needs Enable OTA.
+}

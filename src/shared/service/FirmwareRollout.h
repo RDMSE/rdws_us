@@ -19,6 +19,11 @@ namespace rdws::firmware {
 
 using RolloutTime = std::chrono::sys_seconds;
 
+// "YYYY-MM-DDTHH:MM:SSZ", how the rollout's times travel (device.firmware_since, the REST answers)
+[[nodiscard]] std::string formatUtc(RolloutTime time);
+// nullopt when it isn't in that form, or names a day that doesn't exist
+[[nodiscard]] std::optional<RolloutTime> parseUtc(const std::string& text);
+
 enum class RolloutState {
   Active,
   Stopped, // a device rejected the image, or an admin stopped it; final

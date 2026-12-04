@@ -1,0 +1,23 @@
+meta {
+  name: Stop Rollout
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/firmware-rollouts/:id/stop
+  body: none
+  auth: bearer
+}
+
+params:path {
+  id: {{rolloutId}}
+}
+
+auth:bearer {
+  token: {{jwtToken}}
+}
+
+docs {
+  No further wave goes out. The targets already set stay: clear them per device (Clear Target).
+}

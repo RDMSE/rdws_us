@@ -82,6 +82,11 @@ apareceu num log de debug em 2026-10-02 e ficou sem rotação por falta dessa ro
 | POST   | /devices/{id}/firmware-target/retry | firmware_target.retry     | Admin. Nova tentativa depois de uma rejeição |
 | PUT    | /devices/{id}/firmware-ota          | firmware_ota.set          | Admin. `{"enabled"}`; todo device nasce sem permissão |
 | GET    | /devices/{id}/firmware-status       | firmware.status           | Admin. Build declarado, alvo, permissão e estado |
+| POST   | /firmware-rollouts                  | firmware_rollout.create   | Admin. `{"imageId", "waves": [[device, ...], ...], "allowBench"?, "soakSeconds"?}`; nada sai ainda (`Plano_OTA.md`, O17) |
+| GET    | /firmware-rollouts                  | firmware_rollout.list     | Admin. Rollouts, do mais novo; o estado de cada device só nos ativos |
+| GET    | /firmware-rollouts/{id}             | firmware_rollout.get      | Admin. Ondas, estado de cada device, próxima onda e quem a segura |
+| POST   | /firmware-rollouts/{id}/release     | firmware_rollout.release  | Admin. Libera a próxima onda; `409` antes do soak ou depois de uma rejeição |
+| POST   | /firmware-rollouts/{id}/stop        | firmware_rollout.stop     | Admin. Nenhuma onda sai mais; os alvos já definidos ficam |
 
 - Restrito a `admin`, porque é operação sensível. A resposta do `rotate` traz a chave
   em claro, como no `device.create`. A checagem fica no handler (`requireAdmin()` em

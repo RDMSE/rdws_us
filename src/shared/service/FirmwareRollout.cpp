@@ -3,9 +3,39 @@
 
 #include "FirmwareRollout.h"
 
+#include "../utils/validation.h"
+
 #include <algorithm>
+#include <cstdio>
 
 namespace rdws::firmware {
+
+std::string formatUtc(RolloutTime time) {
+  const auto day = std::chrono::floor<std::chrono::days>(time);
+  const std::chrono::year_month_day date{day};
+  const std::chrono::hh_mm_ss clock{time - day};
+  char text[32];
+  std::snprintf(text, sizeof text, "%04d-%02u-%02uT%02d:%02d:%02dZ", static_cast<int>(date.year()),
+                static_cast<unsigned>(date.month()), static_cast<unsigned>(date.day()),
+                static_cast<int>(clock.hours().count()), static_cast<int>(clock.minutes().count()),
+                static_cast<int>(clock.seconds().count()));
+  return text;
+}
+
+std::optional<RolloutTime> parseUtc(const std::string& text) {
+  if (!rdws::utils::isUtcSeconds(text)) {
+    return std::nullopt;
+  }
+  const auto number = [&](size_t at, size_t length) { return std::stoi(text.substr(at, length)); };
+  const std::chrono::year_month_day date{std::chrono::year{number(0, 4)},
+                                         std::chrono::month{static_cast<unsigned>(number(5, 2))},
+                                         std::chrono::day{static_cast<unsigned>(number(8, 2))}};
+  if (!date.ok()) {
+    return std::nullopt;
+  }
+  return std::chrono::sys_days{date} + std::chrono::hours{number(11, 2)} +
+         std::chrono::minutes{number(14, 2)} + std::chrono::seconds{number(17, 2)};
+}
 
 std::string toString(RolloutState state) {
   switch (state) {
