@@ -51,6 +51,10 @@ struct PendingRequest {
   // the request was originated by the gateway itself (e.g. sendRequest() for HTTP).
   int originatorFd = -1;
 
+  // fd of the connection the request was sent to: only a RESPONSE from it completes the request
+  // (request ids are sequential, so any other connection could guess one). Set before sending.
+  int targetFd = -1;
+
   // Nobody will ever collect the response (sendFireAndForget(): the persistence bridges), so
   // the slot is reclaimed as soon as it arrives. Any other request stays until
   // waitForResponse() collects it, even when the service answers before the waiter registers
@@ -145,7 +149,8 @@ public:
   std::string sendFireAndForget(const std::string& capability,
                                 const rapidjson::Document& requestData,
                                 LoadBalancingStrategy strategy = LoadBalancingStrategy::ROUND_ROBIN);
-  bool sendDirectRequest(const std::string& serviceId, const rapidjson::Document& requestData);
+  // fd of the identified connection of `serviceId`, -1 when it isn't connected
+  int connectedFd(const std::string& serviceId);
   rapidjson::Document getRequestStatus(const std::string& requestId) const;
   PendingRequest
   waitForResponse(const std::string& requestId,

@@ -42,6 +42,13 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   `firmware.offer`); a config pendente vai antes, e a oferta no ciclo seguinte. Nenhum firmware declara
   `ota` ainda ([RDWS-248]).
 
+### Segurança
+- A porta **8080** (registro de serviços do broker) não é mais publicada no host no QA nem na
+  produção: fica só na rede do Docker, onde os serviços, o `rdws_enviro` e os simuladores já a usavam
+  (`gateway:8080`). Antes, qualquer máquina da rede local podia se registrar como serviço ou chamar
+  qualquer capability sem token. O broker também passa a aceitar a resposta de um request só da
+  conexão para onde ele foi enviado ([RDWS-272]).
+
 ### API
 - **`apiVersion` 3.** Os deletes de fazenda, campo, device e sensor apagam em cascata, e agora **só
   apagam com `?preview=false`**. Sem o parâmetro (ou com `true`), respondem `200` com o que iria
@@ -307,3 +314,4 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-258]: https://github.com/RDMSE/rdws_us/issues/258
 [RDWS-259]: https://github.com/RDMSE/rdws_us/issues/259
 [RDWS-265]: https://github.com/RDMSE/rdws_us/issues/265
+[RDWS-272]: https://github.com/RDMSE/rdws_us/issues/272

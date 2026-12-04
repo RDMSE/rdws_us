@@ -79,6 +79,7 @@ Origem: `docs/Plano_DeviceCredentials.md`.
 |---|---|---|
 | P2 | Grace period na rotação de PSK | Hoje a rotação derruba o device até reprovisionar |
 | P3 | Versionamento da KEK | Quando houver necessidade real |
+| P2 | Autenticação dos serviços no broker (ex.: um token compartilhado no `IDENTIFY`) | O broker aceita `IDENTIFY` e `INVOKE` de qualquer conexão; hoje a 8080 só está na rede do Docker (RDWS-272) |
 | P3 | TLS/mTLS no canal broker ↔ serviços | Se a topologia sair de um único host |
 
 ## Banco e simulador

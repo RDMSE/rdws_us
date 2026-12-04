@@ -504,6 +504,12 @@ bool ServiceGateway::handleResponseMessage(const int clientFd, const rapidjson::
   }
 
   PendingRequest& pending = it->second;
+  if (pending.targetFd != clientFd) {
+    logger::warn("RESPONSE from another connection ignored",
+                 requestId.value() + " fd=" + std::to_string(clientFd) +
+                     " expected fd=" + std::to_string(pending.targetFd));
+    return false;
+  }
   pending.updatedAt = now;
 
   if (message.HasMember("data")) {
@@ -678,6 +684,11 @@ bool ServiceGateway::handleInvokeMessage(const int clientFd, const rapidjson::Do
   pending.createdAt = std::chrono::steady_clock::now();
   pending.updatedAt = pending.createdAt;
   pending.originatorFd = clientFd;
+  pending.targetFd = connectedFd(targetServiceId);
+  if (pending.targetFd == -1) {
+    logger::error("Service not connected", targetServiceId);
+    return false;
+  }
 
   {
     std::scoped_lock lock(requestsMutex);
@@ -699,7 +710,7 @@ bool ServiceGateway::handleInvokeMessage(const int clientFd, const rapidjson::Do
       .take();
   requestMessage.Swap(requestMessageValue);
 
-  if (!sendDirectRequest(targetServiceId, requestMessage)) {
+  if (!sendMessage(pending.targetFd, json::docToString(requestMessage))) {
     std::scoped_lock lock(requestsMutex);
     pendingRequests.erase(requestId.value());
     return false;
@@ -800,6 +811,12 @@ std::string ServiceGateway::dispatchRequest(const std::string& capability,
   pending.statusCode = 202;
   pending.createdAt = std::chrono::steady_clock::now();
   pending.updatedAt = pending.createdAt;
+  const int targetFd = connectedFd(targetServiceId);
+  if (targetFd == -1) {
+    logger::error("Service not connected", targetServiceId);
+    return "";
+  }
+  pending.targetFd = targetFd;
 
   {
     std::scoped_lock lock(requestsMutex);
@@ -822,7 +839,7 @@ std::string ServiceGateway::dispatchRequest(const std::string& capability,
 
   requestMessage.Swap(requestMessageValue);
 
-  if (!sendDirectRequest(targetServiceId, requestMessage)) {
+  if (!sendMessage(targetFd, json::docToString(requestMessage))) {
     std::scoped_lock lock(requestsMutex);
     pendingRequests.erase(requestId);
     return "";
@@ -840,28 +857,14 @@ std::string ServiceGateway::dispatchRequest(const std::string& capability,
   return requestId;
 }
 
-bool ServiceGateway::sendDirectRequest(const std::string& serviceId,
-                                       const rapidjson::Document& requestData) {
-  int targetFd = -1;
-  {
-    std::scoped_lock lock(connectionsMutex);
-    for (const auto& [fd, conn] : activeConnections) {
-      if (conn.identified && conn.serviceId == serviceId) {
-        targetFd = fd;
-        break;
-      }
+int ServiceGateway::connectedFd(const std::string& serviceId) {
+  std::scoped_lock lock(connectionsMutex);
+  for (const auto& [fd, conn] : activeConnections) {
+    if (conn.identified && conn.serviceId == serviceId) {
+      return fd;
     }
   }
-
-  if (targetFd == -1) {
-    logger::error("Service not connected", serviceId);
-    return false;
-  }
-
-  rapidjson::Document outbound;
-  outbound.CopyFrom(requestData, outbound.GetAllocator());
-
-  return sendMessage(targetFd, json::docToString(outbound));
+  return -1;
 }
 
 void ServiceGateway::closeConnection(const int clientFd) {
@@ -881,7 +884,7 @@ void ServiceGateway::closeConnection(const int clientFd) {
 
       // Bug real: a entrada nunca era removida daqui, nem o fd fechado no SO. Numa
       // reconexão do mesmo serviço, a entrada antiga (fd menor, primeira no std::map
-      // ordenado) era encontrada por sendDirectRequest() antes da nova — todo request
+      // ordenado) era encontrada por connectedFd() antes da nova — todo request
       // seguinte era roteado pra uma conexão morta, silenciosamente, pra sempre.
       activeConnections.erase(it);
     }
