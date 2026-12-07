@@ -7,8 +7,8 @@ quê. Cobre os dois repositórios: `rdws_us` (registro, entrega, acompanhamento)
 `rdws_weather_node` (download, troca, rollback).
 
 **Estado:** decisões aceitas em 2026-11-25, revistas no mesmo dia com uma revisão externa (O11 a O20);
-fases 0 (RDWS-WE-016), 1 (RDWS-241, RDWS-WE-018), 2 (RDWS-244), 3 (RDWS-248), 4 (RDWS-WE-022 a 025), 5 (RDWS-WE-033 e 034), 6 (RDWS-263) e 7 (RDWS-265) feitas, e a O12 (RDWS-WE-029). Próxima: fase 8,
-as ondas de rollout.
+fases 0 (RDWS-WE-016), 1 (RDWS-241, RDWS-WE-018), 2 (RDWS-244), 3 (RDWS-248), 4 (RDWS-WE-022 a 025), 5 (RDWS-WE-033 e 034), 6 (RDWS-263), 7 (RDWS-265) e 8 (RDWS-278) feitas, e a O12 (RDWS-WE-029). Todas as fases do plano
+estão feitas.
 
 ## Decisões (2026-11-25)
 
@@ -452,7 +452,7 @@ estação; as de firmware são testadas contra um servidor de bancada antes do Q
 | **5** ✅ | firmware | Pedido de teste automático, causas da volta (O11), nova tentativa (O18), prazo de 24 h, `ota_pct` | Feita em 2026-12-03 (RDWS-WE-033 e 034): causas e lógica da volta em `native_sim` (5a); na estação 12, com o QA servindo as imagens: pedido de teste depois da verificação e confirmação pelo `2.04` com a marca e o progresso limpos; crash em teste (`rdws fault div0`) e travamento (`irqlock`, pelo watchdog) rejeitados como `crash`; imagem recusada pelo MCUboot (sem contador de segurança, apagada pela proteção contra downgrade) rejeitada como `boot`; corte de energia em teste e prazo sem `2.04` (imagem de bancada sem confirmação, prazo de 5 min), cada um duas vezes: inconclusivo, nova tentativa e, na segunda volta, `twice`; um corte de energia da imagem anterior enquanto espera a nova tentativa não conta como outra volta; a causa `sha` já fora provocada na 4d; o rejeitado vai em `fw_rej` e não é baixado de novo até um `retry` (5b) |
 | **6** ✅ | os dois | Ponta a ponta na estação 12 | Feita em 2026-12-04 (RDWS-263), na bancada com o QA, sem nenhum comando na estação além do botão de uplink: publicar, alvo e permissão pelo admin; A → B no ciclo horário (oferta 54 min depois do alvo, download de 77,4 s, verificação de 0,5 s, swap de ~25 s, confirmação no uplink 96 s depois do boot); B → A com o cabo puxado no meio do download, retomado do ponto salvo (143360 bytes) no uplink seguinte, com `ota_pct` 49 no `device_telemetry`; imagem sem contador de segurança apagada pelo MCUboot, rejeitada como `boot` e não oferecida de novo; `firmware-status` `pending` → `applied` e `rejected`; nenhuma leitura perdida |
 | **7** ✅ | rdws_us | Painel: versão, alvo, estado e rejeições por device | Feita em 2026-12-04 (RDWS-265): tabelas "Firmware (OTA)" e "Firmware rejections" na linha Device Health do Farm Overview, com as regras de estado do `firmware-status`; num Grafana local com um device em cada estado; no QA, a estação 12 em `rejected`, `none`, `applied` e `disabled`, igual ao `firmware-status` a cada passo, e a rejeição `boot` da fase 6 na tabela de rejeições |
-| **8** | rdws_us | Ondas de rollout (O17) | Canário primeiro; a seguinte só por ação do admin; para sozinha numa rejeição |
+| **8** ✅ | rdws_us | Ondas de rollout (O17) | Feita em 2026-12-07 (RDWS-278), no QA, com a estação 12 lá fora e um device simulado na onda 2, soak de 600 s: a estação passou de `pending` a `soaking` (fim do soak 600 s depois da primeira declaração da imagem) e a `applied`; liberar a onda 2 deu `409` antes do fim do soak e saiu depois, com o simulado `disabled`; device em outro rollout ativo recusado; parada pelo admin; um rollout da imagem sem contador de segurança parou sozinho na rejeição `boot` da estação (`ended_by` `firmware_service`), e liberar depois disso deu `409` |
 
 Fases 1 a 3 e 0, 4 podem andar em paralelo. A 5 depende da 4, a 6 depende das demais, e a 8 não bloqueia
 nenhuma: com poucas estações, a permissão por device basta.
@@ -461,6 +461,19 @@ nenhuma: com poucas estações, a permissão por device basta.
 
 Atualização diferencial (fase posterior, pensada para NB-IoT), CI de release com chave de produção,
 atualização do próprio MCUboot.
+
+### Visto na fase 8
+
+- **Config pendente atrasa a oferta.** A config vai no `2.04` antes da oferta, uma por ciclo: depois de
+  mudar a config, só liberar a onda quando o `device-config` estiver `applied`. Mudar o intervalo para
+  300 s no teste valeu já no ciclo seguinte.
+- **O painel e o rollout dizem coisas diferentes, e as duas certas.** O "Firmware (OTA)" mostra
+  `applied` quando a estação roda o build do alvo; no rollout ela fica `soaking` até o fim do soak.
+- **Uma rejeição antiga da mesma imagem vale para o alvo novo.** Liberar cria o alvo com a tentativa 1;
+  se a estação ainda declara `fw_rej` dessa imagem na tentativa 1, o rollout para já na resposta da
+  liberação, sem download. No QA o `fw_rej` da fase 6 já tinha sido limpo; conferir no
+  `firmware-status` antes de repetir um teste de rejeição.
+- O Bruno grava o `rolloutId` de cada criação: um `409` de criação não o muda, um `201` sim.
 
 ### Visto na fase 6, para as seguintes
 
