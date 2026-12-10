@@ -82,6 +82,11 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   24.04) compila tudo sem eles ([RDWS-275]).
 
 ### Corrigido
+- O broker não mistura mais mensagens enviadas ao mesmo serviço ao mesmo tempo: várias threads
+  escreviam no mesmo socket sem trava, e uma mensagem grande (uma lista de leituras) podia chegar
+  intercalada com outra e quebrar as duas. Cada conexão agora escreve uma mensagem inteira por vez, e
+  uma escrita interrompida no meio continua de onde parou em vez de perder o resto, no broker e no
+  cliente dos serviços. Uma conexão fechada não recebe mais escrita, nem é fechada duas vezes ([RDWS-270]).
 - O broker não trava mais ao tirar do registro um serviço que parou de mandar heartbeat (60 s sem
   PING com o socket ainda aberto), nem quando um serviço se registra de novo com o mesmo id antes de
   a conexão antiga cair. Nos dois casos o registro de serviços pegava a própria trava duas vezes e
@@ -341,6 +346,7 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-265]: https://github.com/RDMSE/rdws_us/issues/265
 [RDWS-268]: https://github.com/RDMSE/rdws_us/issues/268
 [RDWS-269]: https://github.com/RDMSE/rdws_us/issues/269
+[RDWS-270]: https://github.com/RDMSE/rdws_us/issues/270
 [RDWS-272]: https://github.com/RDMSE/rdws_us/issues/272
 [RDWS-274]: https://github.com/RDMSE/rdws_us/issues/274
 [RDWS-275]: https://github.com/RDMSE/rdws_us/issues/275

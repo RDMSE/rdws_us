@@ -3,6 +3,7 @@
 
 #include "ServiceGateway.h"
 
+#include "../../shared/broker/send_all.h"
 #include "../../shared/utils/json_helper.h"
 #include "../../shared/utils/logger.h"
 #include "rdws_version.h"
@@ -146,7 +147,7 @@ void ServiceGateway::stop() {
   // Close all active connections (scoped so the mutex is released before joining).
   {
     std::scoped_lock lock(connectionsMutex);
-    for (const auto& fd : activeConnections | std::views::keys) {
+    for (const auto& [fd, connection] : activeConnections) {
       // shutdown() first: each connection has its own detached reader thread
       // blocked in recv() on this exact fd (see handleNewConnection). A bare
       // close() only drops this thread's descriptor-table entry — the socket
@@ -154,6 +155,8 @@ void ServiceGateway::stop() {
       // that blocked recv() call, which holds its own kernel reference, wakes
       // up. shutdown(SHUT_RDWR) unblocks it immediately.
       shutdown(fd, SHUT_RDWR);
+      std::scoped_lock writeLock(connection.writer->mutex);
+      connection.writer->closed = true;
       close(fd);
     }
     activeConnections.clear();
@@ -906,6 +909,7 @@ int ServiceGateway::connectedFd(const std::string& serviceId) {
 
 void ServiceGateway::closeConnection(const int clientFd) {
   std::string disconnectedServiceId;
+  std::shared_ptr<ConnectionWriter> writer;
 
   {
     std::scoped_lock lock(connectionsMutex);
@@ -923,11 +927,18 @@ void ServiceGateway::closeConnection(const int clientFd) {
       // reconexão do mesmo serviço, a entrada antiga (fd menor, primeira no std::map
       // ordenado) era encontrada por connectedFd() antes da nova — todo request
       // seguinte era roteado pra uma conexão morta, silenciosamente, pra sempre.
+      writer = it->second.writer;
       activeConnections.erase(it);
     }
   }
 
-  ::close(clientFd);
+  // Not found: stop() already closed it, and the fd may belong to a new connection now
+  if (writer) {
+    ::shutdown(clientFd, SHUT_RDWR); // a send() blocked on it returns, and releases the writer
+    std::scoped_lock lock(writer->mutex);
+    writer->closed = true;
+    ::close(clientFd);
+  }
 
   // Publish disconnect event outside the mutex
   if (!disconnectedServiceId.empty()) {
@@ -1185,9 +1196,18 @@ void ServiceGateway::setMessageHandler(const std::string& messageType, MessageHa
 
 // Helper methods
 bool ServiceGateway::sendMessage(const int socketFd, const std::string& message) {
+  std::shared_ptr<ConnectionWriter> writer;
+  {
+    std::scoped_lock lock(connectionsMutex);
+    const auto it = activeConnections.find(socketFd);
+    if (it == activeConnections.end()) {
+      return false;
+    }
+    writer = it->second.writer;
+  }
   const std::string framed = message + "\n";
-  const ssize_t sent = send(socketFd, framed.c_str(), framed.length(), MSG_NOSIGNAL);
-  return std::cmp_equal(sent, framed.length());
+  std::scoped_lock lock(writer->mutex);
+  return !writer->closed && rdws::broker::sendAll(socketFd, framed);
 }
 
 std::string ServiceGateway::requestStateToString(const RequestState state) {

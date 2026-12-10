@@ -13,6 +13,8 @@
 #include <filesystem>
 #include <memory>
 #include <mutex>
+#include <set>
+#include <sys/time.h>
 #include <gtest/gtest.h>
 #include <rapidjson/document.h>
 #include <string>
@@ -1011,4 +1013,92 @@ TEST_F(GatewayIntegrationTest, ResponseFromAnotherConnection_IsIgnored) {
   resp.Parse(result.responsePayload.c_str());
   ASSERT_FALSE(resp.HasParseError());
   EXPECT_EQ(json::getString(resp, "result").value_or(""), "real");
+}
+
+// ---------------------------------------------------------------------------
+// Many threads sending to one connection at once (HTTP workers, PONG/ACK, INVOKE responses): every
+// frame arrives whole. A raw socket plays the service, to see the bytes as they come.
+// ---------------------------------------------------------------------------
+TEST_F(GatewayIntegrationTest, ConcurrentLargeFrames_ArriveWhole) {
+  const std::string sock = "/tmp/rdws_gw_integ_270.sock";
+  ASSERT_TRUE(startGateway(19220, sock));
+
+  const int peer = ::socket(AF_UNIX, SOCK_STREAM, 0);
+  ASSERT_GE(peer, 0);
+  sockaddr_un addr{};
+  addr.sun_family = AF_UNIX;
+  std::snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", sock.c_str());
+  ASSERT_EQ(::connect(peer, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)), 0);
+
+  rapidjson::Document identify;
+  identify.SetObject();
+  auto& alloc = identify.GetAllocator();
+  identify.AddMember("type", "IDENTIFY", alloc);
+  identify.AddMember("identity", makeIdentity("integ_frames_001", {"frames"}).toJsonValue(alloc),
+                     alloc);
+  const std::string identifyFrame = json::docToString(identify) + "\n";
+  ASSERT_EQ(::send(peer, identifyFrame.data(), identifyFrame.size(), MSG_NOSIGNAL),
+            static_cast<ssize_t>(identifyFrame.size()));
+  ASSERT_TRUE(waitForRegistration(*gw));
+
+  // Frames far larger than the socket buffer, so each send() blocks part way through
+  constexpr int kSenders = 8;
+  constexpr std::size_t kSize = 512 * 1024;
+  std::vector<std::thread> senders;
+  std::atomic<int> sent{0};
+  for (int i = 0; i < kSenders; ++i) {
+    senders.emplace_back([&, i] {
+      rapidjson::Document payload;
+      payload.SetObject();
+      const std::string body(kSize, static_cast<char>('a' + i));
+      payload.AddMember("sender", i, payload.GetAllocator());
+      payload.AddMember("body", rapidjson::Value(body.c_str(), payload.GetAllocator()),
+                        payload.GetAllocator());
+      if (!gw->sendRequest("frames", payload).empty()) {
+        ++sent;
+      }
+    });
+  }
+
+  // Reads the REQUEST frames (the ACKNOWLEDGED comes first) until every one is in, or 10 s, while
+  // the senders are still writing
+  std::string received;
+  std::vector<std::string> frames;
+  char buffer[65536];
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+  timeval tv{.tv_sec = 0, .tv_usec = 200000};
+  ::setsockopt(peer, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+  while (frames.size() < kSenders && std::chrono::steady_clock::now() < deadline) {
+    const ssize_t n = ::recv(peer, buffer, sizeof(buffer), 0);
+    if (n > 0) {
+      received.append(buffer, static_cast<std::size_t>(n));
+      for (auto end = received.find('\n'); end != std::string::npos; end = received.find('\n')) {
+        std::string frame = received.substr(0, end);
+        received.erase(0, end + 1);
+        if (frame.find("\"type\":\"REQUEST\"") != std::string::npos) {
+          frames.push_back(std::move(frame));
+        }
+      }
+    }
+  }
+  ::shutdown(peer, SHUT_RDWR); // a sender still blocked (the test failing) returns
+  for (auto& t : senders) {
+    t.join();
+  }
+  ::close(peer);
+
+  EXPECT_EQ(sent.load(), kSenders);
+  ASSERT_EQ(frames.size(), static_cast<std::size_t>(kSenders));
+  std::set<int> seen;
+  for (const auto& frame : frames) {
+    rapidjson::Document doc;
+    doc.Parse(frame.c_str());
+    ASSERT_FALSE(doc.HasParseError()) << "a frame arrived mixed with another";
+    ASSERT_TRUE(doc.HasMember("data") && doc["data"].IsObject());
+    const int sender = json::getInt(doc["data"], "sender").value_or(-1);
+    const std::string body = json::getString(doc["data"], "body").value_or("");
+    EXPECT_EQ(body, std::string(kSize, static_cast<char>('a' + sender)));
+    seen.insert(sender);
+  }
+  EXPECT_EQ(seen.size(), static_cast<std::size_t>(kSenders));
 }
