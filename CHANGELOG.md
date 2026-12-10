@@ -87,6 +87,10 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   24.04) compila tudo sem eles ([RDWS-275]).
 
 ### Corrigido
+- O cliente dos serviços não fecha mais o socket do broker enquanto a thread que lê dele ainda
+  pode usá-lo: ao parar o serviço, ou ao derrubar uma conexão muda (sem PONG), ele só interrompe a
+  conexão, e o fd é fechado depois que a leitura terminou. Antes, a leitura podia cair num socket
+  novo que recebeu o número do fd fechado. É a mesma correção feita no broker ([RDWS-290]).
 - O broker espera as threads que leem cada conexão ao parar: elas rodavam soltas e podiam usar o
   gateway já destruído, ou ler de um socket novo que recebeu o número de um fd fechado. Ao parar, o
   broker derruba as conexões, espera as threads e só então fecha os fds; a thread de uma conexão que
@@ -355,6 +359,7 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-265]: https://github.com/RDMSE/rdws_us/issues/265
 [RDWS-268]: https://github.com/RDMSE/rdws_us/issues/268
 [RDWS-269]: https://github.com/RDMSE/rdws_us/issues/269
+[RDWS-290]: https://github.com/RDMSE/rdws_us/issues/290
 [RDWS-273]: https://github.com/RDMSE/rdws_us/issues/273
 [RDWS-271]: https://github.com/RDMSE/rdws_us/issues/271
 [RDWS-270]: https://github.com/RDMSE/rdws_us/issues/270
