@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "ServiceClient.h"
+#include "send_all.h"
 
 #include "../utils/json_helper.h"
 #include "../utils/logger.h"
@@ -392,15 +393,9 @@ bool ServiceClient::sendMessage(const rapidjson::Document& message) const {
   if (fd == -1) {
     return false;
   }
-  const ssize_t sent = send(fd, messageStr.c_str(), messageStr.length(), MSG_NOSIGNAL);
-  const bool ok = std::cmp_equal(sent, messageStr.length());
+  const bool ok = rdws::broker::sendAll(fd, messageStr);
   if (!ok) {
-    const auto msg = "Failed to send message to broker ";
-    if (sent == -1) {
-      logger::error(msg, strerror(errno));
-    } else {
-      logger::error(msg, "short write: " + std::to_string(sent) + "/" + std::to_string(messageStr.length()));
-    }
+    logger::error("Failed to send message to broker ", strerror(errno));
   }
   return ok;
 }

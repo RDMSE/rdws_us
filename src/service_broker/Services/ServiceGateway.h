@@ -14,6 +14,7 @@
 #include <condition_variable>
 #include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <rapidjson/document.h>
 #include <string>
@@ -23,6 +24,13 @@ namespace servicegateway {
 
 enum class RequestState : std::uint8_t { QUEUED, IN_FLIGHT, COMPLETED, FAILED, TIMED_OUT };
 
+// The writes to one connection: several threads send to the same fd (HTTP workers, the reader's
+// PONG/ACK, responses to an INVOKE), one whole frame at a time, and none after it was closed
+struct ConnectionWriter {
+  std::mutex mutex;
+  bool closed = false;
+};
+
 struct ClientConnection {
   int socketFd;
   std::string address;
@@ -30,6 +38,7 @@ struct ClientConnection {
   std::string serviceId;      // Empty until identified
   bool identified = false;
   std::chrono::time_point<std::chrono::steady_clock> connectedAt = std::chrono::steady_clock::now();
+  std::shared_ptr<ConnectionWriter> writer = std::make_shared<ConnectionWriter>();
 };
 
 struct PendingRequest {
@@ -208,7 +217,9 @@ private:
   bool admitLocked(const std::string& capability, std::string& refusal) const;
 
   // Helper methods
-  static bool sendMessage(int socketFd, const std::string& message);
+  // One frame to a connection, whole, after the frames other threads are sending to it; false when
+  // the connection is closed or gone
+  bool sendMessage(int socketFd, const std::string& message);
   static std::string requestStateToString(RequestState state);
   std::string generateRequestId();
 

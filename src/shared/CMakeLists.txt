@@ -237,6 +237,7 @@ add_library(rdws_broker_client
     broker/ServiceClient.h
     broker/ServiceIdentity.cpp
     broker/ServiceIdentity.h
+    broker/send_all.h
 )
 
 target_include_directories(rdws_broker_client PUBLIC
