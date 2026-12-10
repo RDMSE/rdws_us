@@ -87,6 +87,9 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   24.04) compila tudo sem eles ([RDWS-275]).
 
 ### Corrigido
+- Um POST, PUT, PATCH ou DELETE sem `Content-Length` (e sem `Transfer-Encoding`) é respondido na
+  hora, com corpo vazio, como manda a RFC 9112. Antes o gateway HTTP esperava o corpo até o timeout
+  de leitura, e um `curl -XPOST` sem `-d` levava 5 s ([RDWS-283]).
 - O cliente dos serviços não fecha mais o socket do broker enquanto a thread que lê dele ainda
   pode usá-lo: ao parar o serviço, ou ao derrubar uma conexão muda (sem PONG), ele só interrompe a
   conexão, e o fd é fechado depois que a leitura terminou. Antes, a leitura podia cair num socket
@@ -359,6 +362,7 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-265]: https://github.com/RDMSE/rdws_us/issues/265
 [RDWS-268]: https://github.com/RDMSE/rdws_us/issues/268
 [RDWS-269]: https://github.com/RDMSE/rdws_us/issues/269
+[RDWS-283]: https://github.com/RDMSE/rdws_us/issues/283
 [RDWS-290]: https://github.com/RDMSE/rdws_us/issues/290
 [RDWS-273]: https://github.com/RDMSE/rdws_us/issues/273
 [RDWS-271]: https://github.com/RDMSE/rdws_us/issues/271

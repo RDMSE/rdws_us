@@ -8,17 +8,22 @@
 #include "Services/ServiceGateway.h"
 #include "../../shared/utils/json_helper.h"
 
+#include <arpa/inet.h>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <gtest/gtest.h>
 #include <httplib.h>
 #include <memory>
+#include <netinet/in.h>
 #include <rapidjson/document.h>
 #include <rapidjson/stringbuffer.h>
 #include <rapidjson/writer.h>
 #include <string>
+#include <sys/socket.h>
+#include <sys/time.h>
 #include <thread>
+#include <unistd.h>
 
 using namespace servicegateway;
 namespace json = rdws::utils::json;
@@ -685,4 +690,64 @@ TEST_F(HttpE2ETest, Invoke_OverTheCapabilityLimit_Returns503) {
             std::string::npos)
       << res->body;
   EXPECT_EQ(svc->totalRequests(), 1u);
+}
+
+// ── A request with no Content-Length and no Transfer-Encoding has an empty body ─
+// (RFC 9112 §6.3). httplib used to read such a POST/PUT/DELETE until the client closed or its 5 s
+// read timeout ran out, so `curl -XPOST` without -d took 5 s.
+namespace {
+
+// Sends `head` (request line + headers, no body) on a raw socket that stays open, as curl does,
+// and returns the status line of the answer ("" if none within 10 s)
+std::string rawStatusLine(const int port, const std::string& head) {
+  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  if (fd < 0) {
+    return "";
+  }
+  timeval tv{.tv_sec = 10, .tv_usec = 0};
+  ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(static_cast<uint16_t>(port));
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  std::string answer;
+  if (::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0 &&
+      ::send(fd, head.data(), head.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(head.size())) {
+    char buf[512];
+    while (answer.find("\r\n") == std::string::npos) {
+      const ssize_t n = ::recv(fd, buf, sizeof(buf), 0);
+      if (n <= 0) {
+        break;
+      }
+      answer.append(buf, static_cast<size_t>(n));
+    }
+  }
+  ::close(fd);
+  const auto end = answer.find("\r\n");
+  return end == std::string::npos ? "" : answer.substr(0, end);
+}
+
+} // namespace
+
+TEST_F(HttpE2ETest, RequestWithoutContentLength_IsAnsweredAtOnce) {
+  ASSERT_TRUE(startStack(19323, "/tmp/rdws_e2e_283.sock"));
+  expose("nocl-cap");
+
+  for (const std::string method : {"POST", "PUT", "DELETE"}) {
+    const std::string path = method == "POST" ? "/invoke/nocl-cap" : "/things/1";
+    const auto start = std::chrono::steady_clock::now();
+    const std::string status = rawStatusLine(
+        httpPort, method + " " + path + " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+    const auto took = std::chrono::steady_clock::now() - start;
+
+    EXPECT_EQ(status.rfind("HTTP/1.1 ", 0), 0u) << method << ": no answer";
+    EXPECT_LT(took, std::chrono::milliseconds(1000))
+        << method << " " << path << " took "
+        << std::chrono::duration_cast<std::chrono::milliseconds>(took).count() << " ms";
+  }
+
+  // A body announced by Content-Length is still read: the request reaches the gateway whole
+  auto res = httpPost("/invoke/nocl-cap", R"({"message":"hello"})");
+  ASSERT_TRUE(res);
+  EXPECT_EQ(res->status, 503); // no service behind the capability: the body got past parsing
 }

@@ -177,6 +177,23 @@ constexpr size_t kHttpThreadPoolSize = 64;
 HttpGateway::HttpGateway(ServiceGateway& gateway, int port, std::string host, AuthConfig authConfig)
     : gateway_(gateway), host_(std::move(host)), port_(port), auth_(std::move(authConfig)) {
   server_.new_task_queue = [] { return new httplib::ThreadPool(kHttpThreadPoolSize); };
+
+  // A request with neither Content-Length nor Transfer-Encoding has an empty body (RFC 9112
+  // §6.3), but httplib reads the body of a POST/PUT/PATCH/DELETE until the client closes or its
+  // 5 s read timeout runs out: `curl -XPOST` without -d took 5 s. Saying so with Content-Length: 0
+  // before routing (which is when httplib reads the body) makes it read nothing. The Request is
+  // httplib's own non-const object, handed here as const: writing to it is well defined. Only for
+  // the methods whose body httplib reads, where the header is then true (the services see the
+  // request's headers).
+  server_.set_pre_routing_handler([](const httplib::Request& request, httplib::Response&) {
+    const bool readsBody = request.method == "POST" || request.method == "PUT" ||
+                           request.method == "PATCH" || request.method == "DELETE";
+    if (readsBody && !request.has_header("Content-Length") &&
+        !request.has_header("Transfer-Encoding")) {
+      const_cast<httplib::Request&>(request).headers.emplace("Content-Length", "0");
+    }
+    return httplib::Server::HandlerResponse::Unhandled;
+  });
 }
 
 bool HttpGateway::start() {
