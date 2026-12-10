@@ -146,7 +146,10 @@ Acrescentados depois (estado de 2026-11-10):
 ### Fase 9 - Config & feature flags ✅
 - ✅ Timeout por capability com fallback para global default.
 - ✅ Estratégia de load balancing por capability (least_loaded, round_robin, fastest_response, random).
-- ✅ Limite de concorrência por capability (`maxConcurrency`).
+- ✅ Limite de concorrência por capability (`maxConcurrentRequests`): acima dele o gateway responde `503`
+  na hora, sem enviar ao serviço nem enfileirar; a vaga volta quando o request termina ou estoura o
+  tempo; `0` = sem limite. Vale para o HTTP e para o `invoke` entre serviços. Até a RDWS-274 o campo só
+  era lido e gravado, sem efeito.
 - ✅ Feature flags booleanas por nome (`isEnabled(feature)`).
 - ✅ Carregamento e persistência de config via arquivo JSON.
 - ✅ API HTTP para leitura/atualização de config em runtime — `GET /config` (snapshot completo), `PATCH`/`DELETE /config/capabilities/{cap}` (override e revert por capability), `GET /config/features` e `PUT /config/features/{name}` (feature flags), em `HttpGateway.cpp`.

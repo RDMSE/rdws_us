@@ -845,6 +845,125 @@ TEST_F(GatewayIntegrationTest, RequestsOverTheCap_Get503AtOnce) {
 }
 
 // ---------------------------------------------------------------------------
+// Per-capability maxConcurrentRequests (GatewayConfig): over it, the gateway refuses at once (503)
+// without sending; a slot comes back when a request completes or times out. 0 = no limit.
+// ---------------------------------------------------------------------------
+namespace {
+
+// A handler that holds every request until `release`, at most 5 s
+RequestHandler heldUntil(const std::shared_ptr<std::atomic<bool>>& release) {
+  return [release](const rapidjson::Document& req) {
+    for (int i = 0; i < 500 && !release->load(); ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return okResponse(req);
+  };
+}
+
+void limit(ServiceGateway& gw, const std::string& capability, int max) {
+  CapabilityConfig cfg;
+  cfg.maxConcurrentRequests = max;
+  gw.getConfig().setCapabilityConfig(capability, cfg);
+}
+
+std::string sendTo(ServiceGateway& gw, const std::string& capability, std::string& refusal) {
+  rapidjson::Document payload;
+  payload.SetObject();
+  return gw.sendRequest(capability, payload, LoadBalancingStrategy::LEAST_LOADED, &refusal);
+}
+
+} // namespace
+
+TEST_F(GatewayIntegrationTest, CapabilityLimit_RefusesOverIt_FreesOnCompletion) {
+  const std::string sock = "/tmp/rdws_gw_integ_274a.sock";
+  ASSERT_TRUE(startGateway(19217, sock));
+  auto release = std::make_shared<std::atomic<bool>>(false);
+  startClient(makeIdentity("integ_limit_001", {"limited", "free"}), "unix://" + sock);
+  client->setRequestHandler(heldUntil(release));
+  ASSERT_TRUE(waitForRegistration(*gw));
+  limit(*gw, "limited", 2);
+
+  std::string refusal;
+  const std::string first = sendTo(*gw, "limited", refusal);
+  const std::string second = sendTo(*gw, "limited", refusal);
+  ASSERT_FALSE(first.empty());
+  ASSERT_FALSE(second.empty());
+  ASSERT_TRUE(waitUntil([this] { return client->currentLoad() == 2; }));
+
+  // The third is refused by the gateway itself: it never reaches the service
+  const std::string third = sendTo(*gw, "limited", refusal);
+  EXPECT_TRUE(third.empty());
+  EXPECT_NE(refusal.find("Too many concurrent requests for capability limited"), std::string::npos)
+      << refusal;
+  // Another capability of the same service has no limit
+  std::string none;
+  const std::string other = sendTo(*gw, "free", none);
+  EXPECT_FALSE(other.empty()) << none;
+
+  release->store(true);
+  EXPECT_EQ(gw->waitForResponse(first, std::chrono::milliseconds(5000)).statusCode, 200);
+  EXPECT_EQ(gw->waitForResponse(second, std::chrono::milliseconds(5000)).statusCode, 200);
+  EXPECT_EQ(gw->waitForResponse(other, std::chrono::milliseconds(5000)).statusCode, 200);
+  const std::string after = sendTo(*gw, "limited", refusal);
+  ASSERT_FALSE(after.empty()) << refusal;
+  EXPECT_EQ(gw->waitForResponse(after, std::chrono::milliseconds(5000)).statusCode, 200);
+  EXPECT_TRUE(waitUntil([this] { return client->currentLoad() == 0; }));
+  EXPECT_EQ(client->totalRequests(), 4u);
+}
+
+TEST_F(GatewayIntegrationTest, CapabilityLimit_TimedOutRequestFreesItsSlot) {
+  const std::string sock = "/tmp/rdws_gw_integ_274b.sock";
+  ASSERT_TRUE(startGateway(19218, sock));
+  auto release = std::make_shared<std::atomic<bool>>(false);
+  startClient(makeIdentity("integ_limit_002", {"limited"}), "unix://" + sock);
+  client->setRequestHandler(heldUntil(release));
+  ASSERT_TRUE(waitForRegistration(*gw));
+  limit(*gw, "limited", 1);
+
+  std::string refusal;
+  const std::string first = sendTo(*gw, "limited", refusal);
+  ASSERT_FALSE(first.empty());
+  EXPECT_TRUE(sendTo(*gw, "limited", refusal).empty());
+
+  EXPECT_EQ(gw->waitForResponse(first, std::chrono::milliseconds(200)).statusCode, 504);
+  const std::string next = sendTo(*gw, "limited", refusal);
+  EXPECT_FALSE(next.empty()) << refusal;
+  release->store(true);
+  EXPECT_EQ(gw->waitForResponse(next, std::chrono::milliseconds(5000)).statusCode, 200);
+}
+
+TEST_F(GatewayIntegrationTest, CapabilityLimit_AppliesToInvokeBetweenServices) {
+  const std::string sock = "/tmp/rdws_gw_integ_274c.sock";
+  ASSERT_TRUE(startGateway(19219, sock));
+  auto release = std::make_shared<std::atomic<bool>>(false);
+  startClient(makeIdentity("integ_limit_003", {"limited"}), "unix://" + sock);
+  client->setRequestHandler(heldUntil(release));
+  ASSERT_TRUE(waitForRegistration(*gw));
+  limit(*gw, "limited", 1);
+
+  std::string refusal;
+  const std::string held = sendTo(*gw, "limited", refusal);
+  ASSERT_FALSE(held.empty());
+
+  ServiceClient caller(makeIdentity("integ_limit_caller", {}), "unix://" + sock);
+  std::thread callerThread([&caller] { caller.run(); });
+  ASSERT_TRUE(waitUntil([&caller] { return caller.isRegistered(); }));
+  rapidjson::Document data;
+  data.SetObject();
+  const auto start = std::chrono::steady_clock::now();
+  const InvokeResult result = caller.invoke("limited", data, std::chrono::milliseconds(2000));
+  const auto took = std::chrono::steady_clock::now() - start;
+  caller.stop();
+  callerThread.join();
+
+  EXPECT_FALSE(result.success);
+  EXPECT_EQ(result.statusCode, 503);
+  EXPECT_LT(took, std::chrono::milliseconds(1000));
+  release->store(true);
+  EXPECT_EQ(gw->waitForResponse(held, std::chrono::milliseconds(5000)).statusCode, 200);
+}
+
+// ---------------------------------------------------------------------------
 // A RESPONSE only completes a request from the connection it was sent to: request ids are
 // sequential, so any connection to the broker could otherwise answer for a service
 // ---------------------------------------------------------------------------

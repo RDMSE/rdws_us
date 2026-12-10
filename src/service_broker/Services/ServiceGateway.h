@@ -142,9 +142,11 @@ public:
   bool handleInvokeMessage(int clientFd, const rapidjson::Document& message);
 
   // Request routing
-  // The caller collects the response with waitForResponse().
+  // The caller collects the response with waitForResponse(). Empty when the request wasn't sent:
+  // `refusal`, when given, then says why (no service, or the capability's maxConcurrentRequests).
   std::string sendRequest(const std::string& capability, const rapidjson::Document& requestData,
-                          LoadBalancingStrategy strategy = LoadBalancingStrategy::LEAST_LOADED);
+                          LoadBalancingStrategy strategy = LoadBalancingStrategy::LEAST_LOADED,
+                          std::string* refusal = nullptr);
   // Nobody waits for the response; its slot is reclaimed on arrival.
   std::string sendFireAndForget(const std::string& capability,
                                 const rapidjson::Document& requestData,
@@ -198,7 +200,12 @@ public:
 
 private:
   std::string dispatchRequest(const std::string& capability, const rapidjson::Document& requestData,
-                              LoadBalancingStrategy strategy, bool fireAndForget);
+                              LoadBalancingStrategy strategy, bool fireAndForget,
+                              std::string* refusal);
+  // With requestsMutex held: false (and `refusal` set) when a capability with a
+  // maxConcurrentRequests already has that many requests queued or in flight. Checked where the
+  // request is added, under the same lock, so two can't both take the last slot.
+  bool admitLocked(const std::string& capability, std::string& refusal) const;
 
   // Helper methods
   static bool sendMessage(int socketFd, const std::string& message);
