@@ -5,6 +5,10 @@
 # before this one, so the services can resolve "postgres" via the shared network
 # (name: rdws_prod is the same in both files).
 #
+# The IoT pipeline (ingestion_service → RabbitMQ → reading_writer_service) needs the broker of
+# docker-compose.prod-mq.yml up as well; the stations reach the VPS on 5684/udp (readings) and
+# 5690/udp (firmware), Plano_Deployment.md §2.2.
+#
 # Unlike QA, prod does not build images — it pulls the same image already validated in
 # QA (image promotion, not rebuild). Tag is set via IMAGE_TAG env var (defaults to
 # "latest", set explicitly by deploy-prod.yml to the promoted QA sha/tag).
@@ -150,5 +154,67 @@ services:
       RDWS_SERVICE: persistence_service
     command: ["persistence_prod_001", "gateway-prod", "tcp://gateway:8080"]
 
+  firmware_service:
+    image: ghcr.io/rdmse/rdws_us/services:${IMAGE_TAG:-latest}
+    container_name: rdws_firmware_prod
+    restart: unless-stopped
+    depends_on:
+      - gateway
+    environment:
+      <<: *db-env
+      RDWS_SERVICE: firmware_service
+      FIRMWARE_IMAGES_DIR: /app/firmware
+      FIRMWARE_COAP_PORT: "5690"
+      FIRMWARE_MAX_DOWNLOADS: "4" # at once; the others get 5.03 and come back in the next cycle
+      # The port the offer in the 2.04 announces: the stations' view of it (the VPS, no relay)
+      FIRMWARE_OFFER_PORT: "5690"
+    ports:
+      - "5690:5690/udp" # CoAP/DTLS — stations download their image here (GET /fw)
+    deploy: # a wave of downloads must not take what the ingestion needs
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 64M
+    volumes:
+      # Filled by rdws_weather_node's scripts/fw_publish.py, through a one-off container: the service
+      # only reads
+      - firmware_images:/app/firmware:ro
+    command: ["firmware_prod_001", "gateway-prod", "tcp://gateway:8080"]
+
+  ingestion_service:
+    <<: *service-limits
+    image: ghcr.io/rdmse/rdws_us/services:${IMAGE_TAG:-latest}
+    container_name: rdws_ingestion_prod
+    restart: unless-stopped
+    depends_on:
+      - gateway
+    ports:
+      - "5684:5684/udp" # CoAP/DTLS — stations send their readings here
+    environment:
+      RDWS_SERVICE: ingestion_service
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: ${RABBITMQ_USER:-rdws_user}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD não definido (ver .env.prod.example)}
+      INGESTION_COAP_PORT: "5684"
+      # The other services get it from *db-env; without it rdws::Config falls back to "test"
+      RDWS_ENVIRONMENT: prod
+    command: ["ingestion_prod_001", "gateway-prod", "tcp://gateway:8080"]
+
+  reading_writer_service:
+    <<: *service-limits
+    image: ghcr.io/rdmse/rdws_us/services:${IMAGE_TAG:-latest}
+    container_name: rdws_reading_writer_prod
+    restart: unless-stopped
+    environment:
+      RDWS_SERVICE: reading_writer_service
+      <<: *db-env
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: ${RABBITMQ_USER:-rdws_user}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD não definido (ver .env.prod.example)}
+    # Pure worker: no gateway, no argv (Plano_Ingestion.md)
+
 volumes:
   gateway_data:
+  firmware_images:

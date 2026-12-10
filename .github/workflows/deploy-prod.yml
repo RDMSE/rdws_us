@@ -46,6 +46,8 @@ jobs:
           RDWS_JWT_ISSUER=${{ vars.RDWS_JWT_ISSUER }}
           RDWS_JWT_AUDIENCE=
           CREDENTIAL_ENCRYPTION_KEY=${{ secrets.CREDENTIAL_ENCRYPTION_KEY }}
+          RABBITMQ_USER=${{ vars.RABBITMQ_USER }}
+          RABBITMQ_PASSWORD=${{ secrets.RABBITMQ_PASSWORD }}
           IMAGE_TAG=${{ inputs.image_tag }}
           EOF
 
@@ -61,6 +63,11 @@ jobs:
         env:
           DOCKER_HOST: ssh://${{ vars.PROD_SSH_USER }}@${{ vars.PROD_HOST }}
         run: docker compose -f docker-compose.prod-db.yml --env-file .env.prod --profile migrate run --rm migrate
+
+      - name: Ensure prod RabbitMQ is up
+        env:
+          DOCKER_HOST: ssh://${{ vars.PROD_SSH_USER }}@${{ vars.PROD_HOST }}
+        run: docker compose -f docker-compose.prod-mq.yml --env-file .env.prod up -d
 
       - name: Pull and deploy gateway + services
         env:

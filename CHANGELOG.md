@@ -73,6 +73,11 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   mais de 1000 leituras precisa pedir um `limit` maior ou dividir a janela ([RDWS-259]).
 
 ### Plataforma
+- O compose de produção passa a ter o pipeline IoT: `ingestion_service` (`5684/udp`),
+  `reading_writer_service` e `firmware_service` (`5690/udp`), mais o RabbitMQ num compose próprio
+  (`docker-compose.prod-mq.yml`, sem porta publicada), que o `deploy-prod.yml` sobe antes do app.
+  Sem eles, nenhuma estação mandava leituras nem atualizava firmware em produção. O
+  `.env.prod.example`, citado pelos composes mas nunca versionado, agora existe ([RDWS-273]).
 - O limite de requests simultâneos por capability da config do gateway (`maxConcurrentRequests`)
   passa a valer: acima dele, o gateway responde `503` na hora, com o motivo, sem enviar ao serviço.
   Antes o campo era aceito e gravado pela API de config, mas não tinha efeito. `0`, o padrão, segue
@@ -350,6 +355,7 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-265]: https://github.com/RDMSE/rdws_us/issues/265
 [RDWS-268]: https://github.com/RDMSE/rdws_us/issues/268
 [RDWS-269]: https://github.com/RDMSE/rdws_us/issues/269
+[RDWS-273]: https://github.com/RDMSE/rdws_us/issues/273
 [RDWS-271]: https://github.com/RDMSE/rdws_us/issues/271
 [RDWS-270]: https://github.com/RDMSE/rdws_us/issues/270
 [RDWS-272]: https://github.com/RDMSE/rdws_us/issues/272
