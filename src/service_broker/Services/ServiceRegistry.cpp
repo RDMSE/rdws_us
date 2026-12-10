@@ -85,16 +85,13 @@ bool ServiceRegistry::updateLocked(const ServiceIdentity& identity) {
   return true;
 }
 
-ServiceIdentity* ServiceRegistry::findServiceById(const std::string& serviceId) {
+std::optional<ServiceIdentity> ServiceRegistry::findServiceById(const std::string& serviceId) const {
   std::scoped_lock lock(registryMutex);
   const auto it = identities.find(serviceId);
-  return (it != identities.end()) ? &it->second : nullptr;
-}
-
-const ServiceIdentity* ServiceRegistry::findServiceById(const std::string& serviceId) const {
-  std::scoped_lock lock(registryMutex);
-  const auto it = identities.find(serviceId);
-  return (it != identities.end()) ? &it->second : nullptr;
+  if (it == identities.end()) {
+    return std::nullopt;
+  }
+  return it->second;
 }
 
 std::vector<std::string>

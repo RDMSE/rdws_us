@@ -60,7 +60,7 @@ int main() {
       if (!serviceIds.empty()) {
         std::cout << "\nRegistered Services:" << '\n';
         for (const auto& serviceId : serviceIds) {
-          if (const auto* identity = registry.findServiceById(serviceId)) {
+          if (const auto identity = registry.findServiceById(serviceId)) {
             std::cout << "  " << serviceId << " (" << identity->serviceName << ") on "
                       << identity->machineName << " - Load: " << identity->getLoadPercentage()
                       << "%"
