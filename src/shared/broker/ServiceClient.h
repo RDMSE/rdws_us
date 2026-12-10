@@ -75,6 +75,12 @@ private:
   // each other and with the message loop's own writes.
   mutable std::mutex sendMutex_;
 
+  // Guards shutdown()/close() of socketFd against each other, never held across a blocking call:
+  // disconnect() can come from any thread (stop(), the ping loop) while closeSocket() runs on the
+  // run() thread, and a shutdown() on an fd already closed could hit a socket that reused its
+  // number. Lock order: sendMutex_ before fdMutex_.
+  std::mutex fdMutex_;
+
   // Threads spawned by handleRequest() to run the request handler off the message
   // loop (see handleRequest for why). `done` flips to true right before the worker
   // returns, so finished entries can be reaped (joined + erased) without blocking.
@@ -102,6 +108,10 @@ public:
 
   // Connection management
   bool connect();
+  // Drops the connection: shutdown() wakes the message loop's recv() and any blocked send(). The
+  // fd is closed later by the run() thread, once the message loop has returned (closeSocket()):
+  // closing it here, from another thread, could let the loop read from a socket that took the
+  // closed fd's number.
   void disconnect();
   [[nodiscard]] bool isConnected() const {
     return connected.load();
@@ -153,6 +163,9 @@ public:
 private:
   // Socket management
   [[nodiscard]] int createConnection() const;
+  // Closes socketFd. Only when no message loop runs on it: on the run() thread after joining it,
+  // before a new connection, or in the destructor.
+  void closeSocket();
   [[nodiscard]] bool sendMessage(const rapidjson::Document& message) const;
   void messageLoop();
   void pingLoop();

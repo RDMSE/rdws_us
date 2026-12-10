@@ -38,6 +38,7 @@ ServiceClient::ServiceClient(ServiceIdentity serviceIdentity, std::string addres
 
 ServiceClient::~ServiceClient() {
   stop();
+  closeSocket(); // the thread that called run() has been joined (see stop())
 }
 
 bool ServiceClient::connect() {
@@ -45,6 +46,7 @@ bool ServiceClient::connect() {
     return true;
   }
 
+  closeSocket(); // a connection that was dropped but not closed yet
   socketFd = createConnection();
   if (socketFd == -1) {
     logger::error("Failed to create connection", gatewayAddress);
@@ -81,19 +83,24 @@ void ServiceClient::disconnect() {
   connected.store(false);
   registered.store(false);
 
-  // shutdown() first, without the lock, so a sendMessage() blocked in send()
-  // gets unstuck instead of holding sendMutex_ until it times out; the actual
-  // close() + fd invalidation is then serialized against sendMessage() so it
-  // can never operate on a closed/reused fd.
-  const int fd = socketFd.load();
-  if (fd != -1) {
-    shutdown(fd, SHUT_RDWR); // unblock any blocking recv()/send() on this fd
-    std::scoped_lock lock(sendMutex_);
-    close(fd);
-    socketFd.store(-1);
+  // shutdown() only, without sendMutex_: a sendMessage() blocked in send() holds it, and this is
+  // what gets it unstuck. The close() is closeSocket()'s, once the message loop is done.
+  {
+    std::scoped_lock lock(fdMutex_);
+    if (const int fd = socketFd.load(); fd != -1) {
+      shutdown(fd, SHUT_RDWR); // unblock any blocking recv()/send() on this fd
+    }
   }
 
   logger::info("Disconnected from broker");
+}
+
+void ServiceClient::closeSocket() {
+  // sendMutex_ first: no send() is using the fd when it is closed
+  std::scoped_lock lock(sendMutex_, fdMutex_);
+  if (const int fd = socketFd.exchange(-1); fd != -1) {
+    close(fd);
+  }
 }
 
 bool ServiceClient::registerService() const {
@@ -258,6 +265,7 @@ void ServiceClient::run() {
 
     if (!registerService()) {
       disconnect();
+      closeSocket(); // no message loop yet
       backoff = waitBeforeReconnect(backoff);
       continue;
     }
@@ -280,12 +288,14 @@ void ServiceClient::run() {
       pingThread.join();
     }
 
+    // Both loops have returned: nothing reads from the fd any more
+    disconnect();
+    closeSocket();
     if (stopRequested.load()) {
       break;
     }
 
     logger::warn("Lost connection to broker, will attempt to reconnect", identity.serviceId);
-    disconnect();
     backoff = waitBeforeReconnect(backoff);
   }
 }
@@ -387,7 +397,7 @@ bool ServiceClient::sendMessage(const rapidjson::Document& message) const {
   // Request handlers now run on their own thread (see handleRequest) and may call
   // sendResponse()/invoke() concurrently with each other and with the message loop
   // — serialize the actual socket write so two messages can't interleave, and so
-  // the fd can't be close()'d by disconnect() while we're using it (see disconnect()).
+  // the fd can't be close()'d by closeSocket() while we're using it.
   std::scoped_lock lock(sendMutex_);
   const int fd = socketFd.load();
   if (fd == -1) {
