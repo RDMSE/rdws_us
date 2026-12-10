@@ -1115,6 +1115,19 @@ std::size_t threadCount() {
                     std::filesystem::directory_iterator{}));
 }
 
+// A joined thread can still be listed for a moment: join() returns when the kernel clears the
+// thread's tid, a little before the task leaves /proc/self/task
+bool threadCountSettlesAt(const std::size_t expected) {
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+  while (threadCount() > expected) {
+    if (std::chrono::steady_clock::now() > deadline) {
+      return false;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  return threadCount() == expected;
+}
+
 int connectRaw(const std::string& sock) {
   const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
   sockaddr_un addr{};
@@ -1160,12 +1173,13 @@ TEST(GatewayShutdown, StopJoinsEveryReaderThread) {
 
     gw.stop();
     EXPECT_EQ(gw.getReaderThreadCount(), 0U);
-    EXPECT_EQ(threadCount(), before) << "a thread of the gateway outlived stop()";
+    EXPECT_TRUE(threadCountSettlesAt(before))
+        << "a thread of the gateway outlived stop(): " << threadCount() << " vs " << before;
     for (const int fd : clients) {
       ::close(fd);
     }
   }
-  EXPECT_EQ(threadCount(), before);
+  EXPECT_TRUE(threadCountSettlesAt(before)) << threadCount() << " vs " << before;
 }
 
 // A connection that ends by itself: its reader is joined on a later connection, not left behind
@@ -1185,6 +1199,7 @@ TEST(GatewayShutdown, EndedReadersAreJoined) {
   }
   // At most the last ended reader is still unjoined (no connection after it)
   EXPECT_LE(gw.getReaderThreadCount(), 1U);
-  EXPECT_LE(threadCount(), running + 1);
+  EXPECT_TRUE(waitUntil([running] { return threadCount() <= running + 1; }))
+      << threadCount() << " vs " << running;
   gw.stop();
 }
