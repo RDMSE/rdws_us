@@ -77,7 +77,7 @@ void ServiceMonitor::showServicesByCapability(const std::string& capability) con
   std::cout << std::string(70, '-') << '\n';
 
   for (const auto& serviceId : serviceIds) {
-    if (const auto* identity = registry.findServiceById(serviceId)) {
+    if (const auto identity = registry.findServiceById(serviceId)) {
       std::cout << std::left << std::setw(15) << serviceId << std::setw(20) << identity->serviceName
                 << std::setw(15) << identity->machineName << std::setw(8) << std::fixed
                 << std::setprecision(1) << identity->getLoadPercentage() << std::setw(10)
@@ -98,7 +98,7 @@ void ServiceMonitor::showServicesByMachine(const std::string& machine) const {
   }
 
   for (const auto& serviceId : serviceIds) {
-    if (const auto* identity = registry.findServiceById(serviceId)) {
+    if (const auto identity = registry.findServiceById(serviceId)) {
       std::cout << "  " << serviceId << " (" << identity->serviceName << ")"
                 << " - Load: " << identity->getLoadPercentage() << "%"
                 << " - Requests: " << identity->totalRequests
@@ -123,7 +123,7 @@ void ServiceMonitor::showHealthStatus() const {
 
     for (const auto& serviceId : allServices) {
       if (!healthySet.contains(serviceId)) {
-        if (const auto* identity = registry.findServiceById(serviceId)) {
+        if (const auto identity = registry.findServiceById(serviceId)) {
           const auto secsSinceLastPing = std::chrono::duration_cast<std::chrono::seconds>(
                                              std::chrono::steady_clock::now() - identity->lastPing)
                                              .count();

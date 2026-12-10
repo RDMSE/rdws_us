@@ -8,6 +8,7 @@
 #include <functional>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <rapidjson/document.h>
 #include <string>
 #include <vector>
@@ -56,8 +57,9 @@ public:
   bool updateService(const ServiceIdentity& identity);
 
   // Lookup operations
-  ServiceIdentity* findServiceById(const std::string& serviceId);
-  const ServiceIdentity* findServiceById(const std::string& serviceId) const;
+  // A copy: a pointer into the registry would outlive the lock, and the service may be removed
+  // (unregister, the unhealthy-service cleanup) while the caller still reads it
+  [[nodiscard]] std::optional<ServiceIdentity> findServiceById(const std::string& serviceId) const;
 
   std::vector<std::string> findServicesByCapability(const std::string& capability) const;
   std::vector<std::string> findServicesByMachine(const std::string& machine) const;

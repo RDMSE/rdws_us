@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Rafael Dias
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// ServiceRegistry: the paths that call another public method while holding the registry's lock.
+// ServiceRegistry: the paths that call another public method while holding the registry's lock, and
+// what its lookups hand out once the lock is released.
 
 #include "Services/ServiceRegistry.h"
 
@@ -73,4 +74,19 @@ TEST(ServiceRegistry, RemoveUnhealthy_RemovesOnlyTheExpired) {
   EXPECT_EQ(registry->findServicesByCapability("some.capability"),
             std::vector<std::string>{"svc_new"});
   delete registry;
+}
+
+// The lookup hands out a copy: still whole after the service has left the registry
+TEST(ServiceRegistry, FindById_ReturnsACopyThatOutlivesTheService) {
+  ServiceRegistry registry;
+  ASSERT_TRUE(registry.registerService(service("svc_1", "some.capability")));
+
+  const auto found = registry.findServiceById("svc_1");
+  ASSERT_TRUE(found.has_value());
+  ASSERT_TRUE(registry.unregisterService("svc_1"));
+  ASSERT_TRUE(registry.registerService(service("svc_2", "other.capability")));
+
+  EXPECT_EQ(found->serviceId, "svc_1");
+  EXPECT_EQ(found->capabilities, std::vector<std::string>{"some.capability"});
+  EXPECT_FALSE(registry.findServiceById("svc_1").has_value());
 }
