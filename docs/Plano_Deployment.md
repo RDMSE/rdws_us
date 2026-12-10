@@ -159,6 +159,38 @@ até lá, só a bancada usa a porta.
   `IngestionService` (suspeita: CID só nos backends Mbed TLS/tinydtls, não OpenSSL). O
   relay de QA é transparente a CID (só repassa datagramas).
 
+## 2.3 Topologia de produção
+
+Na VPS, quatro composes no mesmo projeto (`name: rdws_prod`), cada um com seu ciclo de vida; o
+`deploy-prod.yml` sobe na ordem abaixo:
+
+| Compose | Containers | Portas publicadas | Teto de memória |
+|---|---|---|---|
+| `docker-compose.prod-db.yml` | `postgres` (PostGIS) + `migrate` (Flyway, job) | nenhuma | 384M |
+| `docker-compose.prod-mq.yml` | `rabbitmq` (fila `sensor_readings`) | nenhuma | 320M |
+| `docker-compose.prod-app.yml` | `gateway` | `3001/tcp` (API HTTP) | 96M |
+| | 8 serviços de domínio (auth, farm, field, device, device_config, sensor, sensor_reading, persistence) | nenhuma | 48M cada |
+| | `ingestion_service` | `5684/udp` (CoAP/DTLS, leituras) | 48M |
+| | `reading_writer_service` (worker, sem gateway) | nenhuma | 48M |
+| | `firmware_service` | `5690/udp` (CoAP/DTLS, `GET /fw`) | 64M, 0,5 CPU |
+
+- Caminho de uma leitura: estação → `5684/udp` → `ingestion_service` → RabbitMQ →
+  `reading_writer_service` → Postgres. O `firmware_service` lê as imagens do volume
+  `firmware_images`, preenchido pelo `scripts/fw_publish.py` do `rdws_weather_node`.
+- Postgres, RabbitMQ e a porta 8080 do gateway ficam só na rede do Docker: inspeção por túnel SSH.
+- **RabbitMQ:** o alarme de memória (que bloqueia todos os publishers) é calculado sobre a RAM da
+  máquina, não sobre o teto do container. O compose informa o teto
+  (`total_memory_available_override_value`) e põe o alarme em 80% dele. Com o padrão de 40%, um
+  broker ocioso (120–160 MB; ~200 MB durante a subida) já passa do limite, e a ingestão recebe
+  timeout em todo publish. O smoke test local da RDWS-273 pegou exatamente isso com o teto de 256M.
+- **Memória (medida no smoke test local, 2026-12-10):** uso real de ~275 MB com tudo ocioso
+  (Postgres ~105, RabbitMQ ~137, gateway ~6, cada serviço 2–3). A soma dos tetos é ~1,34 GB, acima
+  do 1 GB da VPS: os tetos são limites, não reserva, e cabe com folga enquanto a carga for baixa.
+  Com Prometheus/Grafana em prod, ou carga real, ir para os 2 GB e subir os tetos.
+- Fora do compose, antes da primeira estação em prod: firewall com rate limit (§2.2) e as variáveis
+  do Environment `production` (`.env.prod.example` lista todas, inclusive `RABBITMQ_USER` e
+  `RABBITMQ_PASSWORD`).
+
 ## 3. Observabilidade ✅
 
 - ✅ **`GET /metrics/prometheus`** no `service_gateway_http`
@@ -485,7 +517,8 @@ de CI/CD — servindo de referência para a implementação e para sessões futu
      memória por serviço somando ao teto de 1GB da VPS) e `deploy-prod.yml` criado
      (gatilho `workflow_dispatch` com input `image_tag`, `environment: production`,
      roda via `DOCKER_HOST=ssh://...` contra a VPS, sem rebuild — promoção de imagem já
-     testada em QA). `.env.prod.example` documenta as variáveis esperadas.
+     testada em QA). `.env.prod.example` documenta as variáveis esperadas (versionado só na
+     RDWS-273, junto do pipeline IoT e do RabbitMQ em prod, §2.3).
    - ⬜ **Pendente, fora do alcance de automação**: provisionar a VPS (Docker instalado,
      chave SSH autorizada), criar o GitHub Environment `production` com os secrets/vars
      reais (`PROD_SSH_KEY`, `PROD_SSH_USER`, `PROD_HOST`, `DB_PASSWORD`,
@@ -512,8 +545,8 @@ de CI/CD — servindo de referência para a implementação e para sessões futu
     Não afeta o dashboard principal (`gateway-overview.json`), só o Explore.
 11. **Endpoint CoAP público** (§2.2) — quando o primeiro `rdws_weather_node` sair da
     bancada. VPS no tailnet, relay UDP `5685 → fedora-server:5684` para QA, firewall
-    (nftables + rate limit) e `5684/udp` publicado no compose de prod; o mesmo para a entrega de
-    firmware (`5691 → fedora-server:5690`, e `5690/udp` em prod). Na bancada o
+    (nftables + rate limit); o mesmo para a entrega de firmware (`5691 → fedora-server:5690`).
+    `5684/udp` e `5690/udp` já estão publicados no compose de prod (RDWS-273, §2.3). Na bancada o
     device fala direto com o homelab pela LAN, sem depender deste passo.
 
 ## Verificação

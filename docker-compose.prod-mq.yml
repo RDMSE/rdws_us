@@ -1,0 +1,37 @@
+# RabbitMQ for production (VPS): the sensor_readings queue between ingestion_service and
+# reading_writer_service (Plano_Ingestion.md). Same split as docker-compose.qa-mq.yml: lifecycle
+# separate from docker-compose.prod-app.yml, so an app redeploy never restarts the broker. Same
+# `name: rdws_prod` project/network as the other prod-*.yml files, so the services resolve
+# "rabbitmq" via Compose DNS.
+name: rdws_prod
+
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rdws_rabbitmq_prod
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-rdws_user}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD não definido (ver .env.prod.example)}
+    # No published port: the VPS is on the internet. The services use "rabbitmq:5672" on the Docker
+    # network; the management UI (15672) is reached through an SSH tunnel when needed, like Postgres.
+    deploy:
+      resources:
+        limits:
+          memory: 320M # goes up when the VPS goes to 2GB (Plano_Deployment.md §2)
+    # RabbitMQ sizes its memory alarm from the host's RAM, not from the container's limit, so it is
+    # told the limit. The alarm (which blocks every publisher) then goes off at 80% of it, not at
+    # the default 40%: an idle broker already takes 120-160 MB (200 MB while booting), over 40% of
+    # the limit, and publishes would be refused from the start
+    command: >
+      sh -c "echo 'total_memory_available_override_value = 320MB' >> /etc/rabbitmq/rabbitmq.conf && echo 'vm_memory_high_watermark.relative = 0.8' >> /etc/rabbitmq/rabbitmq.conf && rabbitmq-server"
+    volumes:
+      - rabbitmq_prod_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  rabbitmq_prod_data:
