@@ -73,6 +73,10 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   mais de 1000 leituras precisa pedir um `limit` maior ou dividir a janela ([RDWS-259]).
 
 ### Plataforma
+- O limite de requests simultâneos por capability da config do gateway (`maxConcurrentRequests`)
+  passa a valer: acima dele, o gateway responde `503` na hora, com o motivo, sem enviar ao serviço.
+  Antes o campo era aceito e gravado pela API de config, mas não tinha efeito. `0`, o padrão, segue
+  sem limite ([RDWS-274]).
 - O build não aplica mais `-fpermissive`, `-Wno-error=narrowing` e `-Wno-error=class-memaccess` a
   todo o código: eram um contorno para o RapidJSON 1.1.0 no GCC 14, e o GCC 13 do builder (Ubuntu
   24.04) compila tudo sem eles ([RDWS-275]).
@@ -338,5 +342,6 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-268]: https://github.com/RDMSE/rdws_us/issues/268
 [RDWS-269]: https://github.com/RDMSE/rdws_us/issues/269
 [RDWS-272]: https://github.com/RDMSE/rdws_us/issues/272
+[RDWS-274]: https://github.com/RDMSE/rdws_us/issues/274
 [RDWS-275]: https://github.com/RDMSE/rdws_us/issues/275
 [RDWS-278]: https://github.com/RDMSE/rdws_us/issues/278

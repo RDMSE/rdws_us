@@ -641,3 +641,48 @@ TEST_F(HttpE2ETest, RestRoute_ReservedBodyField_Returns400AndNeverReachesTheServ
   EXPECT_EQ(res->status, 200);
   EXPECT_EQ(reached.load(), 1);
 }
+
+// A capability's maxConcurrentRequests over HTTP: the request over it gets 503 at once, with the
+// reason, and never reaches the service
+TEST_F(HttpE2ETest, Invoke_OverTheCapabilityLimit_Returns503) {
+  ASSERT_TRUE(startStack(19322, "/tmp/rdws_e2e_274.sock"));
+  CapabilityConfig cfg;
+  cfg.maxConcurrentRequests = 1;
+  gw->getConfig().setCapabilityConfig("limited-e2e", cfg);
+
+  auto release = std::make_shared<std::atomic<bool>>(false);
+  startMockService(makeIdentity("e2e_limited", {"limited-e2e"}), "unix:///tmp/rdws_e2e_274.sock",
+                   [release](const rapidjson::Document&) -> rapidjson::Document {
+                     for (int i = 0; i < 200 && !release->load(); ++i) {
+                       std::this_thread::sleep_for(std::chrono::milliseconds(25));
+                     }
+                     rapidjson::Document resp;
+                     resp.SetObject();
+                     return resp;
+                   });
+  ASSERT_TRUE(waitForRegistration(*gw));
+  expose("limited-e2e");
+
+  std::thread first([this] { (void)httpPost("/invoke/limited-e2e", "{}"); });
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+  while (svc->currentLoad() == 0 && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  ASSERT_EQ(svc->currentLoad(), 1u);
+
+  const auto start = std::chrono::steady_clock::now();
+  auto res = httpPost("/invoke/limited-e2e", "{}");
+  const auto took = std::chrono::steady_clock::now() - start;
+  release->store(true);
+  first.join();
+
+  ASSERT_TRUE(res);
+  EXPECT_EQ(res->status, 503);
+  EXPECT_LT(took, std::chrono::milliseconds(1000));
+  rapidjson::Document doc = parseBody(res->body);
+  ASSERT_FALSE(doc.HasParseError());
+  EXPECT_NE(json::getString(doc, "error").value_or("").find("Too many concurrent requests"),
+            std::string::npos)
+      << res->body;
+  EXPECT_EQ(svc->totalRequests(), 1u);
+}

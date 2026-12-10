@@ -7,6 +7,7 @@
 #include "../../shared/utils/logger.h"
 #include "rdws_version.h"
 
+#include <algorithm>
 #include <arpa/inet.h>
 #include <cmath>
 #include <netinet/in.h>
@@ -657,8 +658,7 @@ bool ServiceGateway::handleInvokeMessage(const int clientFd, const rapidjson::Do
   const LoadBalancingStrategy effectiveStrategy = config_.lbStrategyFor(resolvedCapability);
   const std::string targetServiceId = registry.selectBestService(resolvedCapability, effectiveStrategy);
 
-  if (targetServiceId.empty()) {
-    logger::warn("No available service for capability", resolvedCapability);
+  const auto refuse = [&](const std::string& error) {
     rapidjson::Document errorResponse;
     errorResponse.SetObject();
     auto& alloc = errorResponse.GetAllocator();
@@ -667,11 +667,15 @@ bool ServiceGateway::handleInvokeMessage(const int clientFd, const rapidjson::Do
         .set("requestId", requestId.value())
         .set("statusCode", 503)
         .set("success", false)
-        .set("error", "No available service for capability " + resolvedCapability)
+        .set("error", error)
         .take();
     errorResponse.Swap(errorValue);
     sendMessage(clientFd, json::docToString(errorResponse));
     return false;
+  };
+  if (targetServiceId.empty()) {
+    logger::warn("No available service for capability", resolvedCapability);
+    return refuse("No available service for capability " + resolvedCapability);
   }
 
   PendingRequest pending;
@@ -692,6 +696,10 @@ bool ServiceGateway::handleInvokeMessage(const int clientFd, const rapidjson::Do
 
   {
     std::scoped_lock lock(requestsMutex);
+    if (std::string refusal; !admitLocked(resolvedCapability, refusal)) {
+      logger::warn("Concurrency limit reached", resolvedCapability);
+      return refuse(refusal);
+    }
     pendingRequests[requestId.value()] = pending;
   }
 
@@ -769,20 +777,39 @@ PendingRequest ServiceGateway::waitForResponse(const std::string& requestId,
 
 std::string ServiceGateway::sendRequest(const std::string& capability,
                                         const rapidjson::Document& requestData,
-                                        const LoadBalancingStrategy strategy) {
-  return dispatchRequest(capability, requestData, strategy, /*fireAndForget=*/false);
+                                        const LoadBalancingStrategy strategy,
+                                        std::string* refusal) {
+  return dispatchRequest(capability, requestData, strategy, /*fireAndForget=*/false, refusal);
 }
 
 std::string ServiceGateway::sendFireAndForget(const std::string& capability,
                                               const rapidjson::Document& requestData,
                                               const LoadBalancingStrategy strategy) {
-  return dispatchRequest(capability, requestData, strategy, /*fireAndForget=*/true);
+  return dispatchRequest(capability, requestData, strategy, /*fireAndForget=*/true, nullptr);
+}
+
+bool ServiceGateway::admitLocked(const std::string& capability, std::string& refusal) const {
+  const int limit = config_.forCapability(capability).maxConcurrentRequests;
+  if (limit <= 0) {
+    return true;
+  }
+  const auto open = std::count_if(pendingRequests.begin(), pendingRequests.end(), [&](const auto& entry) {
+    const auto& pending = entry.second;
+    return pending.capability == capability &&
+           (pending.state == RequestState::QUEUED || pending.state == RequestState::IN_FLIGHT);
+  });
+  if (open < limit) {
+    return true;
+  }
+  refusal = "Too many concurrent requests for capability " + capability + " (limit " +
+            std::to_string(limit) + ")";
+  return false;
 }
 
 std::string ServiceGateway::dispatchRequest(const std::string& capability,
                                             const rapidjson::Document& requestData,
                                             const LoadBalancingStrategy strategy,
-                                            const bool fireAndForget) {
+                                            const bool fireAndForget, std::string* refusal) {
   // Apply routing rules: may remap the incoming capability to another.
   const std::string resolvedCapability = router_.resolve(capability, requestData);
 
@@ -796,6 +823,9 @@ std::string ServiceGateway::dispatchRequest(const std::string& capability,
       registry.selectBestService(resolvedCapability, effectiveStrategy);
   if (targetServiceId.empty()) {
     logger::warn("No available service for capability", resolvedCapability);
+    if (refusal != nullptr) {
+      *refusal = "No backend service is available for capability: " + resolvedCapability;
+    }
     return "";
   }
 
@@ -820,6 +850,13 @@ std::string ServiceGateway::dispatchRequest(const std::string& capability,
 
   {
     std::scoped_lock lock(requestsMutex);
+    if (std::string why; !admitLocked(resolvedCapability, why)) {
+      logger::warn("Concurrency limit reached", resolvedCapability);
+      if (refusal != nullptr) {
+        *refusal = std::move(why);
+      }
+      return "";
+    }
     pendingRequests[requestId] = std::move(pending);
   }
 

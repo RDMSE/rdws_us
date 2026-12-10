@@ -314,7 +314,9 @@ void HttpGateway::registerRoutes() {
       AuthMiddleware::injectIdentity(*identity, eventDocument);
     }
 
-    const std::string requestId = gateway_.sendRequest(capability, eventDocument);
+    std::string refusal;
+    const std::string requestId = gateway_.sendRequest(
+        capability, eventDocument, LoadBalancingStrategy::LEAST_LOADED, &refusal);
 
     logger::info("http_request", (requestId.empty() ? "-" : requestId) + " " + request.method + " " + capability + " " + request.path);
 
@@ -331,7 +333,9 @@ void HttpGateway::registerRoutes() {
 
     if (requestId.empty()) {
       const int statusCode = 503;
-      const std::string message = "No backend service is available for capability: " + capability;
+      const std::string message =
+          refusal.empty() ? "No backend service is available for capability: " + capability
+                          : refusal;
       respond(statusCode, ResponseHelper::returnError(message, statusCode));
       return;
     }
@@ -797,7 +801,9 @@ void HttpGateway::registerRoutes() {
       AuthMiddleware::injectIdentity(*identity, eventDocument);
     }
 
-    const std::string requestId = gateway_.sendRequest(capability, eventDocument);
+    std::string refusal;
+    const std::string requestId = gateway_.sendRequest(
+        capability, eventDocument, LoadBalancingStrategy::LEAST_LOADED, &refusal);
     logger::info("http_request", (requestId.empty() ? "-" : requestId) + " " + request.method + " " + capability + " " + request.path);
 
     auto respond = [&](int status, const std::string& body) {
@@ -813,7 +819,8 @@ void HttpGateway::registerRoutes() {
 
     if (requestId.empty()) {
       const auto responseCode = 503;
-      const auto msg = "No backend service available for capability: " + capability;
+      const auto msg =
+          refusal.empty() ? "No backend service available for capability: " + capability : refusal;
       respond(responseCode, ResponseHelper::returnError(msg, responseCode));
       return;
     }
