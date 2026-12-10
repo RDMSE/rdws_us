@@ -19,6 +19,7 @@
 #include <sys/un.h>
 #include <unistd.h>
 #include <utility>
+#include <vector>
 
 namespace logger = rdws::utils::logger;
 namespace json = rdws::utils::json;
@@ -144,31 +145,46 @@ void ServiceGateway::stop() {
     close(fd);
   }
 
-  // Close all active connections (scoped so the mutex is released before joining).
-  {
-    std::scoped_lock lock(connectionsMutex);
-    for (const auto& [fd, connection] : activeConnections) {
-      // shutdown() first: each connection has its own detached reader thread
-      // blocked in recv() on this exact fd (see handleNewConnection). A bare
-      // close() only drops this thread's descriptor-table entry — the socket
-      // itself stays alive (and no FIN/EOF is delivered to the peer) until
-      // that blocked recv() call, which holds its own kernel reference, wakes
-      // up. shutdown(SHUT_RDWR) unblocks it immediately.
-      shutdown(fd, SHUT_RDWR);
-      std::scoped_lock writeLock(connection.writer->mutex);
-      connection.writer->closed = true;
-      close(fd);
-    }
-    activeConnections.clear();
-  }
-
-  // Wait for threads to finish (mutex NOT held here).
+  // No new connection from here: a listener that accepted one has added it (and its reader)
   if (tcpListener.joinable()) {
     tcpListener.join();
   }
   if (unixListener.joinable()) {
     unixListener.join();
   }
+
+  // Shut every connection down (scoped so the mutex is released before joining). Their fds are
+  // closed only after the readers are joined: a reader may still be in recv() on its fd, and a
+  // closed fd number can be handed to a new socket at once.
+  std::vector<int> fdsToClose;
+  {
+    std::scoped_lock lock(connectionsMutex);
+    for (const auto& [fd, connection] : activeConnections) {
+      // shutdown() wakes the reader blocked in recv() on this fd (see handleNewConnection) and
+      // makes a send() blocked on it return, releasing the writer
+      shutdown(fd, SHUT_RDWR);
+      std::scoped_lock writeLock(connection.writer->mutex);
+      connection.writer->closed = true;
+      fdsToClose.push_back(fd);
+    }
+    activeConnections.clear();
+  }
+
+  // Every reader returns now (recv() fails; closeConnection() finds nothing left to close): wait
+  // for them, as they use `this`
+  std::list<ReaderThread> readers;
+  {
+    std::scoped_lock lock(readersMutex_);
+    readers.swap(readers_);
+  }
+  for (auto& reader : readers) {
+    reader.thread.join();
+  }
+  for (const int fd : fdsToClose) {
+    close(fd);
+  }
+
+  // Wait for threads to finish (mutex NOT held here).
   if (healthCheckThread.joinable()) {
     healthCheckThread.join();
   }
@@ -311,8 +327,22 @@ void ServiceGateway::startHealthChecker() {
   }
 }
 
+void ServiceGateway::joinFinishedReaders() {
+  std::scoped_lock lock(readersMutex_);
+  for (auto it = readers_.begin(); it != readers_.end();) {
+    if (it->done->load()) {
+      it->thread.join(); // it is returning: holds no lock any more
+      it = readers_.erase(it);
+    } else {
+      ++it;
+    }
+  }
+}
+
 void ServiceGateway::handleNewConnection(const int clientFd, const std::string& address,
                                          const std::string& type) {
+  joinFinishedReaders();
+
   std::scoped_lock lock(connectionsMutex);
 
   activeConnections[clientFd] = {.socketFd = clientFd, .address = address, .connectionType = type};
@@ -320,7 +350,8 @@ void ServiceGateway::handleNewConnection(const int clientFd, const std::string& 
   logger::info("New connection", type + " from " + address + " fd=" + std::to_string(clientFd));
 
   // Start listening for messages from this client
-  std::thread([this, clientFd]() {
+  ReaderThread reader;
+  reader.thread = std::thread([this, clientFd, done = reader.done]() {
     std::array<char, 4096> buffer;
     std::string accumulator;
     while (running.load()) {
@@ -342,7 +373,10 @@ void ServiceGateway::handleNewConnection(const int clientFd, const std::string& 
         }
       }
     }
-  }).detach();
+    done->store(true);
+  });
+  std::scoped_lock readersLock(readersMutex_);
+  readers_.push_back(std::move(reader));
 }
 
 void ServiceGateway::handleClientMessage(const int clientFd, const std::string& message) {
@@ -932,7 +966,7 @@ void ServiceGateway::closeConnection(const int clientFd) {
     }
   }
 
-  // Not found: stop() already closed it, and the fd may belong to a new connection now
+  // Not found: stop() took it over (and closes it once this reader is joined)
   if (writer) {
     ::shutdown(clientFd, SHUT_RDWR); // a send() blocked on it returns, and releases the writer
     std::scoped_lock lock(writer->mutex);
@@ -1031,6 +1065,11 @@ size_t ServiceGateway::getActiveConnectionCount() const {
 size_t ServiceGateway::getTrackedRequestCount() const {
   std::scoped_lock lock(requestsMutex);
   return pendingRequests.size();
+}
+
+size_t ServiceGateway::getReaderThreadCount() const {
+  std::scoped_lock lock(readersMutex_);
+  return readers_.size();
 }
 
 void ServiceGateway::recordMetric(const std::string& capability, const double latencyMs,

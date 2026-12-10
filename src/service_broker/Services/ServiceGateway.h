@@ -14,6 +14,7 @@
 #include <condition_variable>
 #include <functional>
 #include <map>
+#include <list>
 #include <memory>
 #include <mutex>
 #include <rapidjson/document.h>
@@ -93,6 +94,16 @@ private:
   // Connection management
   std::map<int, ClientConnection> activeConnections;
   mutable std::mutex connectionsMutex;
+
+  // One reader thread per connection, joined by stop() (it uses `this` until it returns): none
+  // outlives the gateway. `done` is set as it returns, so a new connection joins the ended ones.
+  struct ReaderThread {
+    std::thread thread;
+    std::shared_ptr<std::atomic<bool>> done = std::make_shared<std::atomic<bool>>(false);
+  };
+  std::list<ReaderThread> readers_;
+  mutable std::mutex readersMutex_;
+  void joinFinishedReaders();
 
   // Request management
   std::map<std::string, PendingRequest> pendingRequests;
@@ -176,6 +187,8 @@ public:
                     bool timedOut = false);
   size_t getActiveConnectionCount() const;
   size_t getTrackedRequestCount() const;
+  // Reader threads not joined yet (a finished one is joined at the next connection, or by stop())
+  size_t getReaderThreadCount() const;
 
   // Message handlers registration
   void setMessageHandler(const std::string& messageType, MessageHandler handler);

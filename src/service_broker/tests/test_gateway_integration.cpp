@@ -1102,3 +1102,89 @@ TEST_F(GatewayIntegrationTest, ConcurrentLargeFrames_ArriveWhole) {
   }
   EXPECT_EQ(seen.size(), static_cast<std::size_t>(kSenders));
 }
+
+// ---------------------------------------------------------------------------
+// stop() waits for every connection's reader thread: none is left using the gateway after it
+// returns (they used to be detached, and could touch a destroyed gateway or a reused fd)
+// ---------------------------------------------------------------------------
+namespace {
+
+std::size_t threadCount() {
+  return static_cast<std::size_t>(
+      std::distance(std::filesystem::directory_iterator("/proc/self/task"),
+                    std::filesystem::directory_iterator{}));
+}
+
+int connectRaw(const std::string& sock) {
+  const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+  sockaddr_un addr{};
+  addr.sun_family = AF_UNIX;
+  std::snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", sock.c_str());
+  if (fd >= 0 && ::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
+    ::close(fd);
+    return -1;
+  }
+  return fd;
+}
+
+} // namespace
+
+TEST(GatewayShutdown, StopJoinsEveryReaderThread) {
+  const std::string sock = "/tmp/rdws_gw_integ_271.sock";
+  const std::size_t before = threadCount();
+  {
+    ServiceGateway gw(19221, sock);
+    ASSERT_TRUE(gw.start());
+    ASSERT_TRUE(waitForSocket(sock));
+
+    constexpr int kClients = 6;
+    std::vector<int> clients;
+    for (int i = 0; i < kClients; ++i) {
+      clients.push_back(connectRaw(sock));
+      ASSERT_GE(clients.back(), 0);
+    }
+    // One of them identifies itself, so its reader is past a message when stop() comes
+    rapidjson::Document identify;
+    identify.SetObject();
+    auto& alloc = identify.GetAllocator();
+    identify.AddMember("type", "IDENTIFY", alloc);
+    identify.AddMember("identity", makeIdentity("integ_stop_001", {"stop"}).toJsonValue(alloc),
+                       alloc);
+    const std::string frame = json::docToString(identify) + "\n";
+    ASSERT_EQ(::send(clients[0], frame.data(), frame.size(), MSG_NOSIGNAL),
+              static_cast<ssize_t>(frame.size()));
+    ASSERT_TRUE(waitForRegistration(gw));
+    ASSERT_TRUE(waitUntil([&gw] { return gw.getActiveConnectionCount() == kClients; }));
+    EXPECT_EQ(gw.getReaderThreadCount(), static_cast<std::size_t>(kClients));
+    EXPECT_GE(threadCount(), before + kClients);
+
+    gw.stop();
+    EXPECT_EQ(gw.getReaderThreadCount(), 0U);
+    EXPECT_EQ(threadCount(), before) << "a thread of the gateway outlived stop()";
+    for (const int fd : clients) {
+      ::close(fd);
+    }
+  }
+  EXPECT_EQ(threadCount(), before);
+}
+
+// A connection that ends by itself: its reader is joined on a later connection, not left behind
+TEST(GatewayShutdown, EndedReadersAreJoined) {
+  const std::string sock = "/tmp/rdws_gw_integ_271b.sock";
+  ServiceGateway gw(19222, sock);
+  ASSERT_TRUE(gw.start());
+  ASSERT_TRUE(waitForSocket(sock));
+  const std::size_t running = threadCount();
+
+  for (int i = 0; i < 20; ++i) {
+    const int fd = connectRaw(sock);
+    ASSERT_GE(fd, 0);
+    ASSERT_TRUE(waitUntil([&gw] { return gw.getActiveConnectionCount() == 1; }));
+    ::close(fd);
+    ASSERT_TRUE(waitUntil([&gw] { return gw.getActiveConnectionCount() == 0; }));
+  }
+  // At most the last ended reader is still unjoined (no connection after it)
+  EXPECT_LE(gw.getReaderThreadCount(), 1U);
+  EXPECT_LE(threadCount(), running + 1);
+  gw.stop();
+}
