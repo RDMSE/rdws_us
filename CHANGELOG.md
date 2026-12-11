@@ -9,6 +9,7 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
 
 | `rdws_us` | API (`apiVersion`) | Schema (Flyway) | `rdws_web` | Estação (`rdws_weather_node`) |
 |---|---|---|---|---|
+| v0.5.0 | 3 | V24 | — (não iniciado) | SenML JSON, CoAP Content-Format 110 (`Plano_Telemetria.md`); OTA com MCUboot e `ota` declarado (`Plano_OTA.md`) |
 | v0.4.2 | 2 | V22 | — (não iniciado) | SenML JSON, CoAP Content-Format 110 (`Plano_Telemetria.md`) |
 | v0.4.1 | 2 | V22 | — (não iniciado) | SenML JSON, CoAP Content-Format 110 (`Plano_Telemetria.md`) |
 | v0.4.0 | 2 | V22 | — (não iniciado) | SenML JSON, CoAP Content-Format 110 (`Plano_Telemetria.md`) |
@@ -17,6 +18,22 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
 | v0.1.0 | 1 | V16 | — (não iniciado) | SenML JSON, CoAP Content-Format 110 (`Plano_Telemetria.md`) |
 
 ## [Não lançado]
+
+## [v0.5.0] — 2026-12-11
+
+Atualização de firmware pela rede (OTA), `apiVersion` 3 (deletes em cascata com prévia), as
+correções de segurança da revisão externa, o pipeline IoT no compose de produção e uma rodada de
+correções de concorrência no broker e no cliente dos serviços. Schema até V24.
+
+**Ao atualizar:**
+- Um cliente que apaga fazenda, campo, device ou sensor com `DELETE` simples precisa acrescentar
+  `?preview=false`; sem ele, o delete só mostra o que iria junto.
+- Um cliente que lê janelas de leituras com mais de 1000 leituras precisa passar `limit`.
+- A porta 8080 (registro de serviços do broker) não é mais publicada no host: nada no host pode
+  usá-la, só a rede do Docker.
+- O deploy precisa do `firmware_service`, com `5690/udp` e o volume `firmware_images` (já no compose
+  de QA e no de produção).
+- As migrations V23 e V24 rodam no deploy.
 
 ### Observabilidade
 - "Ingestion delay" (Farm Overview) passa a mostrar o atraso real, a idade da leitura mais nova de
