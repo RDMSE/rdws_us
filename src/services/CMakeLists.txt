@@ -17,6 +17,7 @@ add_subdirectory(persistence_service)
 add_subdirectory(sensor_simulator_service)
 add_subdirectory(ingestion_service)
 add_subdirectory(reading_writer_service)
+add_subdirectory(credential_rekey) # one-off tool (key rotation), in the image like the services
 
 # Create services output directory
 set(SERVICES_OUTPUT_DIR ${CMAKE_BINARY_DIR}/services)

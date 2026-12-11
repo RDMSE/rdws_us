@@ -25,6 +25,11 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   deploy passa a logar com um usuário `deploy` próprio, e o `admin`/`changeme` do seed (V1) fica
   desativado. O `.env.qa.example` não traz mais valores de segredo, e a senha do admin de QA saiu
   da coleção do Bruno (`adminPass` é segredo local) ([RDWS-187]).
+- `credential_rekey` (na mesma imagem, `RDWS_SERVICE=credential_rekey`) re-cifra todas as PSKs de
+  `device_credentials` de uma `CREDENTIAL_ENCRYPTION_KEY` para outra numa transação, tudo ou nada,
+  com ensaio por padrão e `--apply` para gravar; as chaves vêm só do ambiente. Runbook de rotação
+  dos segredos de infraestrutura (banco, RabbitMQ, JWT, chave das PSKs) no `Plano_Deployment.md`,
+  §3.3 ([RDWS-298]).
 
 ## [v0.5.0] — 2026-12-11
 
@@ -387,6 +392,7 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-268]: https://github.com/RDMSE/rdws_us/issues/268
 [RDWS-269]: https://github.com/RDMSE/rdws_us/issues/269
 [RDWS-187]: https://github.com/RDMSE/rdws_us/issues/187
+[RDWS-298]: https://github.com/RDMSE/rdws_us/issues/298
 [RDWS-283]: https://github.com/RDMSE/rdws_us/issues/283
 [RDWS-290]: https://github.com/RDMSE/rdws_us/issues/290
 [RDWS-273]: https://github.com/RDMSE/rdws_us/issues/273

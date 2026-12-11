@@ -106,6 +106,8 @@ target_link_libraries(rdws_shared_logger PUBLIC
 add_library(rdws_shared_crypto
     crypto/credential_cipher.cpp
     crypto/credential_cipher.h
+    crypto/credential_rekey.cpp
+    crypto/credential_rekey.h
 )
 
 target_include_directories(rdws_shared_crypto PUBLIC
