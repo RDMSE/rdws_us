@@ -386,6 +386,110 @@ scripts/rdws_user.sh deactivate <usuário>     # ou activate
   primeiro deploy, antes de abrir a porta 3001.
 - O seed continua na V1 (migration aplicada) e vale para o banco local de desenvolvimento.
 
+## 3.3 Rotação de segredos
+
+Quando trocar: um segredo vazou (foi parar num commit, num log, num print), alguém com acesso saiu,
+ou o ambiente vai para um cliente. Os segredos de cada ambiente moram nos secrets do Environment
+do GitHub (`qa`, depois `prod`); o deploy escreve o `.env.<ambiente>` a partir deles e o apaga ao
+fim. Trocar o secret não basta para o Postgres e o RabbitMQ: a senha do volume só é lida na
+primeira subida, então a troca é feita no servidor e depois no secret.
+
+Regras para todas as receitas:
+
+- O valor novo é gerado no terminal e vai direto para o `gh secret set` pelo stdin; nunca na
+  linha de comando (`argv` aparece no `ps` e no histórico), nunca num arquivo versionado.
+  `read -rs VAR` lê sem eco quando é preciso digitar.
+- Um segredo por vez, com o QA conferido (`/health`, leituras chegando no Grafana) antes do
+  próximo.
+- Conexões já abertas sobrevivem à troca de senha do Postgres e do RabbitMQ (a senha só é
+  checada ao conectar); o deploy logo em seguida reconecta tudo com o valor novo.
+- O `rdws_enviro` tem secrets próprios no Environment `qa` do repositório dele: os que são
+  cópia dos do `rdws_us` (`RABBITMQ_PASSWORD`, `RDWS_ADMIN_USER`/`RDWS_ADMIN_PASSWORD`) trocam
+  junto, e o deploy dele roda depois.
+
+| Segredo | Onde mais vive | Efeito da troca |
+|---|---|---|
+| `DB_PASSWORD` (role `rdws_user`) | Postgres; datasource do Grafana | nenhum, após o deploy |
+| `ENVIRO_DB_PASSWORD` (role `enviro`) | Postgres; secret do `rdws_enviro` | nenhum, após o deploy do `rdws_enviro` |
+| `RABBITMQ_PASSWORD` | RabbitMQ; secret do `rdws_enviro` | nenhum, após os dois deploys |
+| `RDWS_JWT_SECRET` | só o secret | todo token emitido deixa de valer: todos logam de novo |
+| `CREDENTIAL_ENCRYPTION_KEY` | as PSKs em `device_credentials` | nenhum, se as PSKs forem re-cifradas antes (`credential_rekey`) |
+
+**`DB_PASSWORD`**
+
+```bash
+openssl rand -base64 33 | tr -d '\n' > /dev/shm/dbpw && chmod 600 /dev/shm/dbpw
+# psql dentro do container; \password pede a senha nova duas vezes, sem eco
+docker exec -it rdws_postgres_qa psql -U rdws_user -d rdws_qa -c '\password rdws_user'
+gh secret set DB_PASSWORD --env qa --repo RDMSE/rdws_us < /dev/shm/dbpw
+gh workflow run deploy-qa.yml --repo RDMSE/rdws_us
+rm -f /dev/shm/dbpw
+```
+
+O `\password` lê do terminal: cole o conteúdo de `/dev/shm/dbpw` (`cat` numa outra aba, ou o
+gerenciador de senhas). Ele cifra a senha no cliente, então ela não aparece em log do Postgres.
+**Só com `-it` num terminal de verdade:** sem tty (num script, num pipe) ele recebe senha vazia e
+*apaga* a senha do role ("empty string is not a valid password, clearing password"), e os
+serviços, que conectam por TCP, param de conseguir entrar. Se essa mensagem aparecer, rode de
+novo antes de seguir. `ENVIRO_DB_PASSWORD` é a mesma receita com o role `enviro`, o secret no
+repositório `RDMSE/rdws_enviro` e o deploy do `rdws_enviro`.
+
+**`RABBITMQ_PASSWORD`**
+
+```bash
+openssl rand -base64 33 | tr -d '\n' > /dev/shm/mqpw && chmod 600 /dev/shm/mqpw
+# sem a senha no argv, o rabbitmqctl a lê do stdin
+docker exec -i rdws_rabbitmq_qa rabbitmqctl change_password rdws_user < /dev/shm/mqpw
+gh secret set RABBITMQ_PASSWORD --env qa --repo RDMSE/rdws_us     < /dev/shm/mqpw
+gh secret set RABBITMQ_PASSWORD --env qa --repo RDMSE/rdws_enviro < /dev/shm/mqpw
+gh workflow run deploy-qa.yml --repo RDMSE/rdws_us     # e depois o do rdws_enviro
+rm -f /dev/shm/mqpw
+```
+
+**`RDWS_JWT_SECRET`**: `openssl rand -base64 48 | tr -d '\n' | gh secret set RDWS_JWT_SECRET
+--env qa --repo RDMSE/rdws_us` e o deploy. As estações e os simuladores não usam JWT (CoAP com
+PSK) e não sentem a troca.
+
+**`CREDENTIAL_ENCRYPTION_KEY`** (chave AES-256-GCM das PSKs, 32 bytes). As PSKs guardadas estão
+cifradas com a chave atual; trocar só o secret deixa o `device_service` sem conseguir abri-las e
+as estações sem DTLS. O `credential_rekey` (mesma imagem, `RDWS_SERVICE=credential_rekey`)
+re-cifra todas, inclusive as revogadas, numa transação: abre cada uma com a chave antiga, cifra
+com a nova e confere a volta; se uma só não abrir, nada muda e ele diz quais `id` falharam. Sem
+`--apply` é ensaio (faz tudo e desfaz). As chaves chegam só pelo ambiente
+(`CREDENTIAL_ENCRYPTION_KEY_OLD`/`_NEW`); `docker run -e NOME` sem `=valor` repassa a variável do
+shell sem pô-la no `argv`.
+
+```bash
+read -rs CREDENTIAL_ENCRYPTION_KEY_OLD   # a chave atual (do gerenciador de senhas)
+export CREDENTIAL_ENCRYPTION_KEY_OLD
+export CREDENTIAL_ENCRYPTION_KEY_NEW="$(openssl rand -base64 24)"   # 32 caracteres
+read -rs DB_PASSWORD; export DB_PASSWORD
+
+rekey() {
+  docker run --rm --network rdws_qa_default \
+    -e RDWS_SERVICE=credential_rekey -e DB_HOST=postgres -e DB_PORT=5432 \
+    -e DB_USER=rdws_user -e DB_NAME=rdws_qa -e DB_PASSWORD \
+    -e CREDENTIAL_ENCRYPTION_KEY_OLD -e CREDENTIAL_ENCRYPTION_KEY_NEW \
+    ghcr.io/rdmse/rdws_us/services:qa "$@"
+}
+rekey                                    # ensaio: "the old key opens all N credentials"
+docker stop rdws_device_qa               # ninguém cria credencial no meio da troca
+rekey --apply                            # código de saída 0 = todas re-cifradas
+printf '%s' "$CREDENTIAL_ENCRYPTION_KEY_NEW" | gh secret set CREDENTIAL_ENCRYPTION_KEY --env qa --repo RDMSE/rdws_us
+gh workflow run deploy-qa.yml --repo RDMSE/rdws_us   # sobe o device_service com a chave nova
+unset CREDENTIAL_ENCRYPTION_KEY_OLD CREDENTIAL_ENCRYPTION_KEY_NEW DB_PASSWORD
+```
+
+Se o `--apply` falhar, o banco fica como estava: o `device_service` volta com
+`docker start rdws_device_qa` e a chave antiga. Entre o `docker stop` e o fim do deploy as
+estações seguem enviando: a ingestão usa as PSKs do cache dela, e um refresh que falha mantém o
+cache anterior; só não dá para criar nem revogar credenciais nessa janela. Guarde a chave nova
+no gerenciador de senhas antes de fechar o terminal: sem ela as PSKs não abrem mais.
+
+Conferência depois de cada troca: o valor antigo é recusado (`psql` por TCP com a senha antiga,
+login AMQP com a antiga, um token antigo dá 401), o `/health` lista todos os serviços e as
+leituras da estação e dos simuladores continuam chegando.
+
 ## 4. GitHub Actions
 
 - **Runner self-hosted** registrado no homelab (setup manual, fora do escopo do CI em si).
