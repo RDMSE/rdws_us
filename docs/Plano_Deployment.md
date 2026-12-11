@@ -361,6 +361,31 @@ documento para detalhes.
   serviço só para não perder logs ao reiniciar o container. Centralização de logs fica
   alinhada com o Grafana já previsto no stack (Loki como fonte adicional, futuramente).
 
+## 3.2 Usuários do gateway (`scripts/rdws_user.sh`)
+
+Ainda não há API de usuários (o `auth_service` só tem `auth.login`): os usuários da tabela `users`
+são criados e mantidos com `scripts/rdws_user.sh`, que roda o `psql` dentro do container do
+Postgres (`docker exec`). Por padrão aponta para o QA (`rdws_postgres_qa`, `rdws_qa`); em produção,
+`DB_CONTAINER=rdws_postgres_prod DB_NAME=rdws_prod`, com `DOCKER_HOST=ssh://...` de fora da VPS.
+
+```bash
+scripts/rdws_user.sh list
+scripts/rdws_user.sh create <usuário> <email> <admin|operator|viewer>   # pede a senha duas vezes
+scripts/rdws_user.sh passwd <usuário>
+scripts/rdws_user.sh deactivate <usuário>     # ou activate
+```
+
+- A senha nunca vai na linha de comando: é pedida no terminal, ou lida de uma linha do stdin
+  (`pass show rdws/qa/deploy | scripts/rdws_user.sh passwd deploy`), e chega ao `psql` pelo stdin.
+  Mínimo de 12 caracteres; hash bcrypt do pgcrypto, como o seed da V1 e o login esperam.
+- Um usuário desativado não loga mais (o login exige `active = true`); nada é apagado.
+- **Em todo ambiente que sai da máquina do desenvolvedor** (QA, produção, máquina de cliente):
+  criar um usuário `deploy` (admin) para o sync de rotas do deploy, com a senha nos secrets
+  `RDWS_ADMIN_USER`/`RDWS_ADMIN_PASSWORD` do Environment; criar um admin pessoal para cada
+  mantenedor; e desativar o `admin` do seed (`admin`/`changeme`, V1). Em produção é um passo do
+  primeiro deploy, antes de abrir a porta 3001.
+- O seed continua na V1 (migration aplicada) e vale para o banco local de desenvolvimento.
+
 ## 4. GitHub Actions
 
 - **Runner self-hosted** registrado no homelab (setup manual, fora do escopo do CI em si).
@@ -522,7 +547,9 @@ de CI/CD — servindo de referência para a implementação e para sessões futu
    - ⬜ **Pendente, fora do alcance de automação**: provisionar a VPS (Docker instalado,
      chave SSH autorizada), criar o GitHub Environment `production` com os secrets/vars
      reais (`PROD_SSH_KEY`, `PROD_SSH_USER`, `PROD_HOST`, `DB_PASSWORD`,
-     `RDWS_JWT_SECRET` de prod) e disparar o primeiro `workflow_dispatch` de verdade.
+     `RDWS_JWT_SECRET` de prod) e disparar o primeiro `workflow_dispatch` de verdade. Logo depois
+     do primeiro deploy, criar o `deploy` e os admins pessoais e desativar o `admin` do seed
+     (§3.2).
 8. **`SensorSimulatorService`** — só depois de tudo dockerizado e rodando em QA e prod
    (etapas 1-7). Fica de fora do compose principal (aplicação separada, ver §1); com o
    pipeline de ingestão já estável, plano próprio detalha seu desenho.

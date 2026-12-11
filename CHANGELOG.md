@@ -19,6 +19,13 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
 
 ## [Não lançado]
 
+### Segurança
+- `scripts/rdws_user.sh` cria usuários do gateway, troca senha e ativa ou desativa, sem API e sem
+  a senha na linha de comando (pedida no terminal ou lida do stdin). No QA, o sync de rotas do
+  deploy passa a logar com um usuário `deploy` próprio, e o `admin`/`changeme` do seed (V1) fica
+  desativado. O `.env.qa.example` não traz mais valores de segredo, e a senha do admin de QA saiu
+  da coleção do Bruno (`adminPass` é segredo local) ([RDWS-187]).
+
 ## [v0.5.0] — 2026-12-11
 
 Atualização de firmware pela rede (OTA), `apiVersion` 3 (deletes em cascata com prévia), as
@@ -379,6 +386,7 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-265]: https://github.com/RDMSE/rdws_us/issues/265
 [RDWS-268]: https://github.com/RDMSE/rdws_us/issues/268
 [RDWS-269]: https://github.com/RDMSE/rdws_us/issues/269
+[RDWS-187]: https://github.com/RDMSE/rdws_us/issues/187
 [RDWS-283]: https://github.com/RDMSE/rdws_us/issues/283
 [RDWS-290]: https://github.com/RDMSE/rdws_us/issues/290
 [RDWS-273]: https://github.com/RDMSE/rdws_us/issues/273
