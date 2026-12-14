@@ -36,9 +36,10 @@ public:
   findInSensor(const std::string& sensorId, const std::string& id) = 0;
 
   // Idempotent: relies on the UNIQUE(sensor_id, timestamp) constraint (V8 migration) —
-  // a redelivered queue message (ReadingWriterService) silently no-ops instead of
-  // duplicating the row. Returns true as long as the statement itself succeeds
-  // (whether or not a row was actually inserted). `flags` is the SenML fl_ bitmask (V10).
+  // a redelivered queue message (ReadingWriterService) no-ops instead of duplicating the row.
+  // Returns true when the row was inserted and false when a reading with that sensor and
+  // timestamp was already there (a duplicate); a failure throws DatabaseError. `flags` is the
+  // SenML fl_ bitmask (V10).
   [[nodiscard]] virtual bool insert(const std::string& sensorId, const std::string& timestamp,
                                     const std::string& value, int flags = 0) = 0;
 };

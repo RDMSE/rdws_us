@@ -161,6 +161,8 @@ private:
   std::chrono::steady_clock::time_point burstStart_;
   unsigned int burstReadings_ = 0;
   unsigned int burstTelemetry_ = 0;
+  // Readings dropped by ON CONFLICT: already stored (a station resending a batch it thinks was lost)
+  unsigned int burstDuplicates_ = 0;
 
   static constexpr auto kTouchInterval = std::chrono::minutes(1);
   static constexpr auto kRetentionInterval = std::chrono::hours(24);
@@ -326,9 +328,11 @@ private:
     std::snprintf(seconds, sizeof(seconds), "%.1f", static_cast<double>(elapsedMs) / 1000.0);
     logger::info("ReadingWriterService: queues drained",
                  "readings=" + std::to_string(burstReadings_) +
-                     " telemetry=" + std::to_string(burstTelemetry_) + " seconds=" + seconds);
+                     " telemetry=" + std::to_string(burstTelemetry_) +
+                     " duplicates=" + std::to_string(burstDuplicates_) + " seconds=" + seconds);
     burstReadings_ = 0;
     burstTelemetry_ = 0;
+    burstDuplicates_ = 0;
   }
 
   // At startup and then daily. A failure only logs and is retried on the next day's run.
@@ -390,7 +394,9 @@ private:
     const int flags = json::getInt(doc, "flags").value_or(0);
 
     try {
-      (void)repo_->insert(*sensorId, *timestamp, std::to_string(*value), flags);
+      if (!repo_->insert(*sensorId, *timestamp, std::to_string(*value), flags)) {
+        ++burstDuplicates_;
+      }
     } catch (const DatabaseError& e) {
       return onWriteFailure("insert", deadReadings_, body, e);
     }

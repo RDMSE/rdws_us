@@ -58,9 +58,11 @@ bool SensorReadingRepository::insert(const std::string& sensorId, const std::str
                                      const std::string& value, int flags) {
   const std::string query =
       "INSERT INTO sensor_readings (sensor_id, timestamp, value, flags) VALUES ($1, $2, $3, $4) "
-      "ON CONFLICT (sensor_id, timestamp) DO NOTHING";
+      "ON CONFLICT (sensor_id, timestamp) DO NOTHING RETURNING 1";
   const std::vector<std::string> params = {sensorId, timestamp, value, std::to_string(flags)};
-  return db_.execCommand(query, params);
+  // RETURNING gives a row only when the insert happened, none when ON CONFLICT dropped it
+  const auto rows = db_.execQuery(query, params);
+  return rows && rows->next();
 }
 
 } // namespace rdws::sensor_reading

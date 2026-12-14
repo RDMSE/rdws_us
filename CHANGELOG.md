@@ -54,6 +54,12 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   pelo deploy começava numa pasta vazia do volume, sem os usuários criados à mão, as policies e as
   mensagens que ainda estavam na fila ([RDWS-300]).
 
+### Observabilidade
+- Leituras descartadas como duplicata (mesmo sensor e timestamp, `ON CONFLICT DO NOTHING`) passam
+  a ser contadas: `duplicates=N` na linha "queues drained" do `reading_writer_service` e o painel
+  "Duplicate readings" na linha Fleet Health do Farm Overview. Uma estação reenviando lotes, como
+  na regressão da RDWS-157, aparece no mesmo dia ([RDWS-304]).
+
 ## [v0.5.0] — 2026-12-11
 
 Atualização de firmware pela rede (OTA), `apiVersion` 3 (deletes em cascata com prévia), as
@@ -419,6 +425,7 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-300]: https://github.com/RDMSE/rdws_us/issues/300
 [RDWS-302]: https://github.com/RDMSE/rdws_us/issues/302
 [RDWS-303]: https://github.com/RDMSE/rdws_us/issues/303
+[RDWS-304]: https://github.com/RDMSE/rdws_us/issues/304
 [RDWS-283]: https://github.com/RDMSE/rdws_us/issues/283
 [RDWS-290]: https://github.com/RDMSE/rdws_us/issues/290
 [RDWS-273]: https://github.com/RDMSE/rdws_us/issues/273

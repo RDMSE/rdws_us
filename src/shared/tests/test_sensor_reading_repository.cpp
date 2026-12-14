@@ -34,16 +34,30 @@ public:
   size_t getRowCount() override { return 0; }
 };
 
-// Keeps the last query and its parameters
+// One row with no columns: what `RETURNING 1` gives back for an insert that happened
+class OneRowResult : public EmptyResult {
+public:
+  bool next() override { return !consumed_ && (consumed_ = true); }
+  size_t getRowCount() override { return 1; }
+
+private:
+  bool consumed_ = false;
+};
+
+// Keeps the last query and its parameters; answers with one row when rowsToReturn is 1
 class RecordingDatabase : public IDatabase {
 public:
   std::string query;
   std::vector<std::string> params;
+  int rowsToReturn = 0;
 
   std::unique_ptr<IResultSet> execQuery(const std::string& q,
                                         const std::vector<std::string>& p) override {
     query = q;
     params = p;
+    if (rowsToReturn == 1) {
+      return std::make_unique<OneRowResult>();
+    }
     return std::make_unique<EmptyResult>();
   }
   bool execCommand(const std::string&, const std::vector<std::string>&) override { return true; }
@@ -106,4 +120,20 @@ TEST(SensorReadingRepository, BothBounds_AreInclusiveWithTheLimit) {
   EXPECT_TRUE(has(f.db.query, "ORDER BY timestamp DESC LIMIT $4"));
   EXPECT_EQ(f.db.params, (std::vector<std::string>{"31", "2026-11-01T00:00:00Z",
                                                    "2026-12-01T00:00:00Z", "10000"}));
+}
+
+// insert: true when the row went in, false when ON CONFLICT dropped it as a duplicate
+
+TEST(SensorReadingRepository, Insert_ARowReturnedMeansInserted) {
+  Fixture f;
+  f.db.rowsToReturn = 1;
+  EXPECT_TRUE(f.repo.insert("31", "2026-12-14T10:00:00Z", "21.5", 0));
+  EXPECT_TRUE(has(f.db.query, "ON CONFLICT (sensor_id, timestamp) DO NOTHING RETURNING 1"));
+  EXPECT_EQ(f.db.params, (std::vector<std::string>{"31", "2026-12-14T10:00:00Z", "21.5", "0"}));
+}
+
+TEST(SensorReadingRepository, Insert_NoRowReturnedIsADuplicate) {
+  Fixture f;
+  f.db.rowsToReturn = 0;
+  EXPECT_FALSE(f.repo.insert("31", "2026-12-14T10:00:00Z", "21.5", 0));
 }
