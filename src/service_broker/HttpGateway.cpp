@@ -172,6 +172,14 @@ namespace {
 // the next request. A much larger pool gives more margin before exhausting; it doesn't
 // solve the waste of the thread being stuck itself.
 constexpr size_t kHttpThreadPoolSize = 64;
+
+// The gateway config couldn't be saved to its file; GatewayConfig already undid the change
+void notPersisted(httplib::Response& response) {
+  response.status = 500;
+  response.set_content(
+      ResponseHelper::returnError("Could not save the gateway config; nothing changed", 500),
+      "application/json");
+}
 } // namespace
 
 HttpGateway::HttpGateway(ServiceGateway& gateway, int port, std::string host, AuthConfig authConfig)
@@ -634,16 +642,23 @@ void HttpGateway::registerRoutes() {
       return;
     }
 
-    // Read existing config for this capability and apply partial updates.
-    CapabilityConfig cfg = gateway_.getConfig().forCapability(cap);
-    cfg.timeoutMs = std::chrono::milliseconds{json::getInt(body, "timeoutMs").value_or(0)};
+    // Partial update of the stored override: a field the body leaves out keeps its value. Starting
+    // from the override, not from forCapability(), keeps the defaults out of it, so a later change
+    // to a default still reaches this capability.
+    CapabilityConfig cfg = gateway_.getConfig().capabilityOverride(cap).value_or(CapabilityConfig{});
+    if (const auto timeoutMs = json::getInt(body, "timeoutMs")) {
+      cfg.timeoutMs = std::chrono::milliseconds{*timeoutMs};
+    }
     if (const auto lb = json::getString(body, "loadBalancing"); lb != std::nullopt) {
       cfg.loadBalancing = GatewayConfig::lbStrategyFromString(*lb);
     }
     cfg.maxConcurrentRequests =
         json::getInt(body, "maxConcurrentRequests").value_or(cfg.maxConcurrentRequests);
 
-    gateway_.getConfig().setCapabilityConfig(cap, cfg);
+    if (!gateway_.getConfig().setCapabilityConfig(cap, cfg)) {
+      notPersisted(response);
+      return;
+    }
 
     response.status = 200;
     response.set_content(json::docToString(gateway_.getConfig().toJson()), "application/json");
@@ -656,7 +671,10 @@ void HttpGateway::registerRoutes() {
       return;
     }
     const std::string cap = request.matches[1];
-    gateway_.getConfig().removeCapabilityConfig(cap);
+    if (!gateway_.getConfig().removeCapabilityConfig(cap)) {
+      notPersisted(response);
+      return;
+    }
     response.status = 200;
     response.set_content(json::docToString(gateway_.getConfig().toJson()), "application/json");
   });
@@ -704,7 +722,10 @@ void HttpGateway::registerRoutes() {
                 }
 
                 const auto enabled = json::getBool(body, "enabled").value();
-                gateway_.getConfig().setFeature(name, enabled);
+                if (!gateway_.getConfig().setFeature(name, enabled)) {
+                  notPersisted(response);
+                  return;
+                }
 
                 rapidjson::Document resp;
                 resp.SetObject();

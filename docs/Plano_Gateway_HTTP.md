@@ -152,7 +152,7 @@ Acrescentados depois (estado de 2026-11-10):
   era lido e gravado, sem efeito.
 - ✅ Feature flags booleanas por nome (`isEnabled(feature)`).
 - ✅ Carregamento e persistência de config via arquivo JSON.
-- ✅ API HTTP para leitura/atualização de config em runtime — `GET /config` (snapshot completo), `PATCH`/`DELETE /config/capabilities/{cap}` (override e revert por capability), `GET /config/features` e `PUT /config/features/{name}` (feature flags), em `HttpGateway.cpp`.
+- ✅ API HTTP para leitura/atualização de config em runtime — `GET /config` (snapshot completo), `PATCH`/`DELETE /config/capabilities/{cap}` (override e revert por capability), `GET /config/features` e `PUT /config/features/{name}` (feature flags), em `HttpGateway.cpp`. O `PATCH` é parcial (campo ausente mantém o valor do override). Com arquivo de config (`RDWS_CONFIG_FILE`), cada mudança é gravada na hora (temporário + rename); se a gravação falha, a mudança é desfeita e a resposta é 500.
 
 ### Fase 9b - AuthService e emissão de JWT ✅
 

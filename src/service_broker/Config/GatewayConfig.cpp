@@ -3,6 +3,7 @@
 
 #include "GatewayConfig.h"
 
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <rapidjson/istreamwrapper.h>
@@ -99,31 +100,49 @@ CapabilityConfig GatewayConfig::defaults() const {
   return defaults_;
 }
 
-void GatewayConfig::setDefaults(const CapabilityConfig& cfg) {
+template <typename Change> bool GatewayConfig::changeAndSave(Change change) {
+  std::scoped_lock changing(*changeMutex_);
+  CapabilityConfig oldDefaults;
+  std::unordered_map<std::string, CapabilityConfig> oldCapabilities;
+  std::unordered_map<std::string, bool> oldFeatures;
   {
     std::unique_lock lock(*mutex_);
-    defaults_ = cfg;
+    oldDefaults = defaults_;
+    oldCapabilities = capabilities_;
+    oldFeatures = features_;
+    change();
   }
-  save();
+  if (save()) {
+    return true;
+  }
+  std::unique_lock lock(*mutex_);
+  defaults_ = std::move(oldDefaults);
+  capabilities_ = std::move(oldCapabilities);
+  features_ = std::move(oldFeatures);
+  return false;
+}
+
+bool GatewayConfig::setDefaults(const CapabilityConfig& cfg) {
+  return changeAndSave([&] { defaults_ = cfg; });
 }
 
 // ─── Per-capability overrides ─────────────────────────────────────────────────
 
-void GatewayConfig::setCapabilityConfig(const std::string& capability,
-                                        const CapabilityConfig& cfg) {
-  {
-    std::unique_lock lock(*mutex_);
-    capabilities_[capability] = cfg;
+std::optional<CapabilityConfig> GatewayConfig::capabilityOverride(const std::string& capability) const {
+  std::shared_lock lock(*mutex_);
+  const auto it = capabilities_.find(capability);
+  if (it == capabilities_.end()) {
+    return std::nullopt;
   }
-  save();
+  return it->second;
 }
 
-void GatewayConfig::removeCapabilityConfig(const std::string& capability) {
-  {
-    std::unique_lock lock(*mutex_);
-    capabilities_.erase(capability);
-  }
-  save();
+bool GatewayConfig::setCapabilityConfig(const std::string& capability, const CapabilityConfig& cfg) {
+  return changeAndSave([&] { capabilities_[capability] = cfg; });
+}
+
+bool GatewayConfig::removeCapabilityConfig(const std::string& capability) {
+  return changeAndSave([&] { capabilities_.erase(capability); });
 }
 
 // ─── Feature flags ────────────────────────────────────────────────────────────
@@ -134,12 +153,8 @@ bool GatewayConfig::isEnabled(const std::string& feature, const bool defaultValu
   return it != features_.end() ? it->second : defaultValue;
 }
 
-void GatewayConfig::setFeature(const std::string& feature, const bool enabled) {
-  {
-    std::unique_lock lock(*mutex_);
-    features_[feature] = enabled;
-  }
-  save();
+bool GatewayConfig::setFeature(const std::string& feature, const bool enabled) {
+  return changeAndSave([&] { features_[feature] = enabled; });
 }
 
 // ─── Serialisation ────────────────────────────────────────────────────────────
@@ -242,15 +257,32 @@ bool GatewayConfig::save() const {
 
   rapidjson::Document doc = toJson();
 
-  std::ofstream file(persistPath_);
-  if (!file.is_open()) {
-    std::cerr << "[GatewayConfig] Cannot write config file: " << persistPath_ << '\n';
-    return false;
+  const std::string tmpPath = persistPath_ + ".tmp";
+  {
+    std::ofstream file(tmpPath, std::ios::trunc);
+    if (!file.is_open()) {
+      std::cerr << "[GatewayConfig] Cannot write config file: " << tmpPath << '\n';
+      return false;
+    }
+    rapidjson::OStreamWrapper osw(file);
+    rapidjson::PrettyWriter<rapidjson::OStreamWrapper> writer(osw);
+    doc.Accept(writer);
+    file.flush();
+    if (!file) {
+      std::cerr << "[GatewayConfig] Write failed: " << tmpPath << '\n';
+      file.close();
+      std::filesystem::remove(tmpPath);
+      return false;
+    }
   }
 
-  rapidjson::OStreamWrapper osw(file);
-  rapidjson::PrettyWriter<rapidjson::OStreamWrapper> writer(osw);
-  doc.Accept(writer);
+  std::error_code ec;
+  std::filesystem::rename(tmpPath, persistPath_, ec);
+  if (ec) {
+    std::cerr << "[GatewayConfig] Cannot replace " << persistPath_ << ": " << ec.message() << '\n';
+    std::filesystem::remove(tmpPath, ec);
+    return false;
+  }
   return true;
 }
 

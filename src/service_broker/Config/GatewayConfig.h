@@ -6,6 +6,7 @@
 #include "../Services/ServiceRegistry.h" // LoadBalancingStrategy
 
 #include <chrono>
+#include <mutex>
 #include <optional>
 #include <rapidjson/document.h>
 #include <shared_mutex>
@@ -74,23 +75,31 @@ public:
   /// Effective load balancing strategy for a capability.
   [[nodiscard]] LoadBalancingStrategy lbStrategyFor(const std::string& capability) const;
 
+  // ── Changes ────────────────────────────────────────────────────────────
+  // Each change is saved to the persistence file right away (when there is one). If the save
+  // fails, the change is undone and the call returns false, so memory and file never disagree.
+
   // ── Global defaults ────────────────────────────────────────────────────
   [[nodiscard]] CapabilityConfig defaults() const;
-  void setDefaults(const CapabilityConfig& cfg);
+  [[nodiscard]] bool setDefaults(const CapabilityConfig& cfg);
 
   // ── Per-capability overrides ───────────────────────────────────────────
-  void setCapabilityConfig(const std::string& capability, const CapabilityConfig& cfg);
-  void removeCapabilityConfig(const std::string& capability);
+  /// The override as stored, without the defaults merged in (nullopt when there is none).
+  [[nodiscard]] std::optional<CapabilityConfig> capabilityOverride(const std::string& capability) const;
+  [[nodiscard]] bool setCapabilityConfig(const std::string& capability, const CapabilityConfig& cfg);
+  [[nodiscard]] bool removeCapabilityConfig(const std::string& capability);
 
   // ── Feature flags ──────────────────────────────────────────────────────
   [[nodiscard]] bool isEnabled(const std::string& feature, bool defaultValue = true) const;
-  void setFeature(const std::string& feature, bool enabled);
+  [[nodiscard]] bool setFeature(const std::string& feature, bool enabled);
 
   // ── Serialisation ──────────────────────────────────────────────────────
   [[nodiscard]] rapidjson::Document toJson() const;
   void loadFromJson(const rapidjson::Document& doc);
 
   // ── Persistence ────────────────────────────────────────────────────────
+  /// Writes the whole config to a temporary file next to the persistence file and renames it
+  /// over it, so a crash halfway never leaves a truncated file. True without a persistence path.
   [[nodiscard]] bool save() const;
   [[nodiscard]] bool hasPersistPath() const {
     return !persistPath_.empty();
@@ -101,8 +110,13 @@ public:
   static LoadBalancingStrategy lbStrategyFromString(const std::string& s);
 
 private:
-  // unique_ptr keeps the mutex heap-allocated so GatewayConfig is movable.
+  // Applies change() under the lock, then saves; restores the previous state if the save fails.
+  // changeMutex_ keeps the changes in line, so a rollback never undoes someone else's change.
+  template <typename Change> bool changeAndSave(Change change);
+
+  // unique_ptr keeps the mutexes heap-allocated so GatewayConfig is movable.
   mutable std::unique_ptr<std::shared_mutex> mutex_ = std::make_unique<std::shared_mutex>();
+  std::unique_ptr<std::mutex> changeMutex_ = std::make_unique<std::mutex>();
   CapabilityConfig defaults_;
   std::unordered_map<std::string, CapabilityConfig> capabilities_;
   std::unordered_map<std::string, bool> features_;

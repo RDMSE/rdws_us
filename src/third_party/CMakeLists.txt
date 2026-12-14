@@ -40,6 +40,11 @@ add_library(rapidjson_wrapper INTERFACE)
 target_include_directories(rapidjson_wrapper INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/valijson/thirdparty/rapidjson/include
 )
+# One RAPIDJSON_ASSERT in every unit that sees RapidJSON: rapidjson_prelude.h explains why
+target_link_libraries(rapidjson_wrapper INTERFACE valijson_wrapper)
+target_compile_options(rapidjson_wrapper INTERFACE
+    "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/rapidjson_prelude.h"
+)
 
 # Third-party deps below use URL (tarball) downloads instead of GIT_REPOSITORY —
 # a plain HTTPS GET has a bounded TIMEOUT/INACTIVITY_TIMEOUT and fails fast on a

@@ -36,6 +36,17 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   deploy ([RDWS-298]).
 
 ### Corrigido
+- Config do gateway (`/config/...`): uma mudança que não pode ser gravada no arquivo de config é
+  desfeita e responde 500 (antes a falha era ignorada e a mudança se perdia no restart). O arquivo
+  é gravado num temporário e renomeado, então um crash no meio não o deixa truncado. O
+  `PATCH /config/capabilities/{cap}` passa a manter os campos que o corpo não traz (antes, sem
+  `timeoutMs`, o timeout configurado era zerado) ([RDWS-303]).
+- Um só `RAPIDJSON_ASSERT` em todo o código: o do valijson, que lança exceção, entra antes do
+  RapidJSON em toda unidade de compilação (`src/third_party/rapidjson_prelude.h`). Antes cada
+  unidade ficava com um ou outro conforme a ordem dos `#include` (as mesmas funções do RapidJSON
+  compiladas de dois jeitos no mesmo binário). Em Release, um uso errado do RapidJSON vira exceção
+  tratada em vez de comportamento indefinido; o build não tem mais avisos no nosso código
+  ([RDWS-303]).
 - `/health`: o campo `uptimeEpochSec` vira `uptimeSec` e passa a contar desde o `start()` do
   gateway; antes era o `steady_clock` cru, que no Linux conta desde o boot da máquina e não zerava
   quando o gateway era recriado ([RDWS-302]).
@@ -407,6 +418,7 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-298]: https://github.com/RDMSE/rdws_us/issues/298
 [RDWS-300]: https://github.com/RDMSE/rdws_us/issues/300
 [RDWS-302]: https://github.com/RDMSE/rdws_us/issues/302
+[RDWS-303]: https://github.com/RDMSE/rdws_us/issues/303
 [RDWS-283]: https://github.com/RDMSE/rdws_us/issues/283
 [RDWS-290]: https://github.com/RDMSE/rdws_us/issues/290
 [RDWS-273]: https://github.com/RDMSE/rdws_us/issues/273
