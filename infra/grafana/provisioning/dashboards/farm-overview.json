@@ -972,7 +972,7 @@
       "type": "timeseries",
       "gridPos": {
         "h": 8,
-        "w": 12,
+        "w": 8,
         "x": 0,
         "y": 68
       },
@@ -1005,8 +1005,8 @@
       "type": "timeseries",
       "gridPos": {
         "h": 8,
-        "w": 12,
-        "x": 12,
+        "w": 8,
+        "x": 8,
         "y": 68
       },
       "datasource": {
@@ -1028,6 +1028,59 @@
           "max": 100
         },
         "overrides": []
+      }
+    },
+    {
+      "id": 46,
+      "type": "timeseries",
+      "title": "Duplicate readings",
+      "description": "Readings the writer dropped because one with the same sensor and timestamp was already stored (INSERT ... ON CONFLICT DO NOTHING), summed per interval from the \"queues drained\" log line of reading_writer_service. A station resending batches it thinks were lost shows up here; the farm/device filters don't apply (the log line has no device).",
+      "datasource": {
+        "type": "loki",
+        "uid": "rdws-loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 68
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "rdws-loki"
+          },
+          "queryType": "range",
+          "expr": "sum(sum_over_time({compose_service=\"reading_writer_service\"} |= \"queues drained\" | json | line_format \"{{.context}}\" | logfmt | unwrap duplicates [$__interval]))",
+          "legendFormat": "duplicates"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 1
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
       }
     },
     {
