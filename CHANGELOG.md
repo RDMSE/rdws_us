@@ -30,6 +30,10 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   com ensaio por padrão e `--apply` para gravar; as chaves vêm só do ambiente. Runbook de rotação
   dos segredos de infraestrutura (banco, RabbitMQ, JWT, chave das PSKs) no `Plano_Deployment.md`,
   §3.3 ([RDWS-298]).
+- A senha do banco não vai mais na linha de comando: o Flyway dos composes de banco (dev, QA,
+  produção) a recebe em `FLYWAY_PASSWORD`, e o `scripts/qa_simulators.sh` a repassa com
+  `docker run -e DB_PASSWORD`, sem o valor; antes ela aparecia no `ps` do servidor durante o
+  deploy ([RDWS-298]).
 
 ### Corrigido
 - RabbitMQ de QA e de produção com o nome do nó fixo (`hostname: rabbitmq`): um container recriado

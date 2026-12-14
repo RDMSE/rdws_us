@@ -29,13 +29,16 @@ services:
 
   migrate:
     image: flyway/flyway:10
+    # The password goes in the environment, not in the command: a command line shows up in the
+    # host's `ps` while Flyway runs
+    environment:
+      FLYWAY_PASSWORD: ${DB_PASSWORD}
     depends_on:
       postgres:
         condition: service_healthy
     command:
       - "-url=jdbc:postgresql://postgres:5432/${DB_NAME:-rdws_qa}"
       - "-user=${DB_USER:-rdws_user}"
-      - "-password=${DB_PASSWORD}"
       - "-baselineOnMigrate=true"
       - migrate
     volumes:

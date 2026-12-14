@@ -33,6 +33,8 @@ set -a
 . "$ENV_FILE"
 set +a
 : "${DB_USER:=rdws_user}" "${DB_NAME:=rdws_qa}" "${DB_PASSWORD:?DB_PASSWORD not set in $ENV_FILE}"
+# `docker run -e DB_PASSWORD` (no value) passes it on from here, so it stays out of the command line
+export DB_PASSWORD
 
 mapfile -t ids < <(docker exec "$DB_CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" -tAc \
   "SELECT id FROM devices WHERE is_simulated ORDER BY id")
@@ -75,7 +77,7 @@ for id in "${ids[@]}"; do
     -p "$port:$port" \
     -v "rdws_qa_sim_data_$(printf '%02d' "$id"):/app/sim_data" \
     -e DB_HOST=postgres -e DB_PORT=5432 \
-    -e DB_USER="$DB_USER" -e DB_PASSWORD="$DB_PASSWORD" -e DB_NAME="$DB_NAME" \
+    -e DB_USER="$DB_USER" -e DB_PASSWORD -e DB_NAME="$DB_NAME" \
     -e RDWS_ENVIRONMENT=qa \
     -e RDWS_SERVICE=sensor_simulator_service \
     -e INGESTION_HOST=ingestion_service -e INGESTION_PORT=5684 \
