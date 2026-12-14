@@ -530,7 +530,8 @@ Decidido em 2026-10-07:
   `infra/grafana/provisioning/alerting/fleet.yml`, pasta "RDWS Fleet", uma instância por
   device (rótulo `device`), dispara após 5 min acima de 3× o intervalo esperado. Devices
   que nunca enviaram nada ficam de fora (instalação pendente, não estação caída). Sem
-  contact point ainda (R2). Validada num Grafana 13 local e no QA (2026-10-07).
+  contact point na época; o Telegram veio depois (R2, RDWS-231). Validada num Grafana 13 local e
+  no QA (2026-10-07).
 - ✅ 3c. Painéis de atraso de ingestão e de backlog por device (D10), em minutos, na linha
   "Fleet Health" do Farm Overview: "Ingestion delay" (leitura mais nova de cada ciclo de envio)
   e "Uplink backlog" (a mais antiga menos o intervalo esperado **atual**, de `device_liveness`,

@@ -195,6 +195,13 @@ Na VPS, quatro composes no mesmo projeto (`name: rdws_prod`), cada um com seu ci
 - Fora do compose, antes da primeira estação em prod: firewall com rate limit (§2.2) e as variáveis
   do Environment `production` (`.env.prod.example` lista todas, inclusive `RABBITMQ_USER` e
   `RABBITMQ_PASSWORD`).
+- **Alertas de frota em prod:** o compose de produção não tem Grafana, então nenhum alerta de
+  estação ("Silent station", "Restart loop") chega a ninguém. Antes da primeira estação em prod,
+  subir um Grafana provisionado por arquivo só com o datasource Postgres (as duas regras de
+  `infra/grafana/provisioning/alerting/fleet.yml` não usam o Prometheus), as regras e o contact
+  point do Telegram (`TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` no Environment `production`; um chat
+  próprio de prod é só outro `TELEGRAM_CHAT_ID`). Sem porta publicada, por túnel SSH. Medir a memória
+  no smoke test (estimativa: ~100 MB ocioso, cabe no 1 GB); Prometheus e Loki esperam os 2 GB.
 
 ## 3. Observabilidade ✅
 

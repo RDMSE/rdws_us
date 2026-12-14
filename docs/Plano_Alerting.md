@@ -50,4 +50,5 @@ alarmes.
 
 Estação silenciosa (sem envio além de N × intervalo) e atraso de ingestão são de operação,
 não do produtor (`Plano_Telemetria.md` D10): regra "Silent station" e painel "Ingestion
-delay" no Grafana desde 2026-10-07. O canal de notificação de frota ainda não foi escolhido.
+delay" no Grafana desde 2026-10-07. Notificam pelo Telegram desde a RDWS-231 (2026-11-23), no QA;
+em produção ainda não há Grafana (`Plano_Deployment.md` §2.3).

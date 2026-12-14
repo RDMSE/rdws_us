@@ -19,7 +19,6 @@ Origem: `docs/Plano_Telemetria.md` e `docs/Plano_Ingestion.md`.
 
 | Prio  | Item | Observação |
 |-------|------|---|
-| P2    | Canal de notificação dos alertas de frota | O alerta "Silent station" só aparece no Grafana (R2). Adiado em 2026-10-23: fazer quando a primeira estação sair da bancada (escolher Telegram, ntfy ou e-mail) |
 | P3    | Resolver `crash_pc` em arquivo e linha no servidor | Hoje é manual, com `addr2line` e o `.elf` da máquina do desenvolvedor. Depende da release por tag do firmware, que leva o `.elf` ao servidor |
 | P3    | Retenção das falhas | `crash_*` somem com a limpeza de 90 dias de `device_telemetry`; são raras e servem para comparar versões (`Plano_Telemetria.md`, pontos em aberto) |
 | P3    | Não reenviar a config que o device recusou | Hoje, com `cfg_rej` = versão atual, a ingestion reenvia a mesma config no `2.04` de todo ciclo, e a estação recusa de novo. Inofensivo, mas gasta rádio; dá para pular o corpo quando `cfg_rej` = `version` |
