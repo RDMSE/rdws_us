@@ -118,9 +118,10 @@ protected:
     }
   }
 
-  bool startStack(int port, const std::string& sock, AuthConfig authCfg = {}) {
+  bool startStack(int port, const std::string& sock, AuthConfig authCfg = {},
+                  const std::string& configFile = "") {
     httpPort = port;
-    gw = std::make_unique<ServiceGateway>(port + 1000, sock);
+    gw = std::make_unique<ServiceGateway>(port + 1000, sock, "", configFile);
     if (!gw->start()) {
       return false;
     }
@@ -249,7 +250,7 @@ TEST_F(HttpE2ETest, SlowService_Timeout_Returns504) {
   // Set a short timeout for this capability so the test finishes quickly.
   CapabilityConfig cfg;
   cfg.timeoutMs = std::chrono::milliseconds(400);
-  gw->getConfig().setCapabilityConfig("slow-e2e", cfg);
+  ASSERT_TRUE(gw->getConfig().setCapabilityConfig("slow-e2e", cfg));
 
   auto stopFlag = std::make_shared<std::atomic<bool>>(false);
   startMockService(makeIdentity("e2e_slow", {"slow-e2e"}), "unix:///tmp/rdws_e2e_4.sock",
@@ -653,7 +654,7 @@ TEST_F(HttpE2ETest, Invoke_OverTheCapabilityLimit_Returns503) {
   ASSERT_TRUE(startStack(19322, "/tmp/rdws_e2e_274.sock"));
   CapabilityConfig cfg;
   cfg.maxConcurrentRequests = 1;
-  gw->getConfig().setCapabilityConfig("limited-e2e", cfg);
+  ASSERT_TRUE(gw->getConfig().setCapabilityConfig("limited-e2e", cfg));
 
   auto release = std::make_shared<std::atomic<bool>>(false);
   startMockService(makeIdentity("e2e_limited", {"limited-e2e"}), "unix:///tmp/rdws_e2e_274.sock",
@@ -750,4 +751,49 @@ TEST_F(HttpE2ETest, RequestWithoutContentLength_IsAnsweredAtOnce) {
   auto res = httpPost("/invoke/nocl-cap", R"({"message":"hello"})");
   ASSERT_TRUE(res);
   EXPECT_EQ(res->status, 503); // no service behind the capability: the body got past parsing
+}
+
+// ── Gateway config: partial PATCH, and a change that can't be saved ───────────
+
+TEST_F(HttpE2ETest, ConfigPatch_KeepsTheFieldsTheBodyLeavesOut) {
+  ASSERT_TRUE(startStack(19324, "/tmp/rdws_e2e_303a.sock"));
+  httplib::Client cli("127.0.0.1", httpPort);
+
+  auto first = cli.Patch("/config/capabilities/analytics",
+                         R"({"timeoutMs":7000,"maxConcurrentRequests":3})", "application/json");
+  ASSERT_TRUE(first);
+  ASSERT_EQ(first->status, 200);
+
+  auto second = cli.Patch("/config/capabilities/analytics", R"({"loadBalancing":"round_robin"})",
+                          "application/json");
+  ASSERT_TRUE(second);
+  ASSERT_EQ(second->status, 200);
+
+  const auto stored = gw->getConfig().capabilityOverride("analytics");
+  ASSERT_TRUE(stored.has_value());
+  EXPECT_EQ(stored->timeoutMs, std::chrono::milliseconds(7000));
+  EXPECT_EQ(stored->maxConcurrentRequests, 3);
+  EXPECT_EQ(stored->loadBalancing, LoadBalancingStrategy::ROUND_ROBIN);
+}
+
+TEST_F(HttpE2ETest, ConfigChangeThatCantBeSaved_Returns500AndChangesNothing) {
+  // A config file in a directory that doesn't exist: every save fails
+  ASSERT_TRUE(startStack(19325, "/tmp/rdws_e2e_303b.sock", {}, "/nonexistent-rdws-dir/gateway.json"));
+  httplib::Client cli("127.0.0.1", httpPort);
+
+  auto patch = cli.Patch("/config/capabilities/analytics", R"({"timeoutMs":7000})",
+                         "application/json");
+  ASSERT_TRUE(patch);
+  EXPECT_EQ(patch->status, 500);
+  EXPECT_FALSE(gw->getConfig().capabilityOverride("analytics").has_value());
+
+  auto feature = cli.Put("/config/features/rate_limiting", R"({"enabled":true})",
+                         "application/json");
+  ASSERT_TRUE(feature);
+  EXPECT_EQ(feature->status, 500);
+  EXPECT_FALSE(gw->getConfig().isEnabled("rate_limiting"));
+
+  auto removal = cli.Delete("/config/capabilities/analytics");
+  ASSERT_TRUE(removal);
+  EXPECT_EQ(removal->status, 500);
 }

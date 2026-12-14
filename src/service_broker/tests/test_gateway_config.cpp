@@ -6,6 +6,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <gtest/gtest.h>
 #include <rapidjson/document.h>
 #include <rapidjson/stringbuffer.h>
@@ -57,7 +58,7 @@ TEST(GatewayConfigCapability, SetTimeout_OverridesDefault) {
   GatewayConfig cfg;
   CapabilityConfig cap;
   cap.timeoutMs = 5000ms;
-  cfg.setCapabilityConfig("greeting", cap);
+  ASSERT_TRUE(cfg.setCapabilityConfig("greeting", cap));
   EXPECT_EQ(cfg.timeoutFor("greeting"), 5000ms);
 }
 
@@ -65,7 +66,7 @@ TEST(GatewayConfigCapability, UnsetCapability_FallsBackToDefault) {
   GatewayConfig cfg;
   CapabilityConfig cap;
   cap.timeoutMs = 5000ms;
-  cfg.setCapabilityConfig("greeting", cap);
+  ASSERT_TRUE(cfg.setCapabilityConfig("greeting", cap));
   // "other" has no override — should use default 30s.
   EXPECT_EQ(cfg.timeoutFor("other"), 30000ms);
 }
@@ -74,7 +75,7 @@ TEST(GatewayConfigCapability, SetLbStrategy_OverridesDefault) {
   GatewayConfig cfg;
   CapabilityConfig cap;
   cap.loadBalancing = LoadBalancingStrategy::ROUND_ROBIN;
-  cfg.setCapabilityConfig("fast-cap", cap);
+  ASSERT_TRUE(cfg.setCapabilityConfig("fast-cap", cap));
   EXPECT_EQ(cfg.lbStrategyFor("fast-cap"), LoadBalancingStrategy::ROUND_ROBIN);
 }
 
@@ -82,8 +83,8 @@ TEST(GatewayConfigCapability, RemoveCapability_RevertsToDefault) {
   GatewayConfig cfg;
   CapabilityConfig cap;
   cap.timeoutMs = 1000ms;
-  cfg.setCapabilityConfig("greeting", cap);
-  cfg.removeCapabilityConfig("greeting");
+  ASSERT_TRUE(cfg.setCapabilityConfig("greeting", cap));
+  ASSERT_TRUE(cfg.removeCapabilityConfig("greeting"));
   EXPECT_EQ(cfg.timeoutFor("greeting"), 30000ms);
 }
 
@@ -92,7 +93,7 @@ TEST(GatewayConfigCapability, PartialOverride_ZeroTimeout_DoesNotOverrideDefault
   CapabilityConfig cap;
   cap.timeoutMs = 0ms; // 0 = "not set"
   cap.loadBalancing = LoadBalancingStrategy::RANDOM;
-  cfg.setCapabilityConfig("cap", cap);
+  ASSERT_TRUE(cfg.setCapabilityConfig("cap", cap));
   // timeout should still be default
   EXPECT_EQ(cfg.timeoutFor("cap"), 30000ms);
   // LB should be overridden
@@ -109,7 +110,7 @@ TEST(GatewayConfigCapability, SetMaxConcurrent_OverridesDefault) {
   GatewayConfig cfg;
   CapabilityConfig cap;
   cap.maxConcurrentRequests = 10;
-  cfg.setCapabilityConfig("heavy", cap);
+  ASSERT_TRUE(cfg.setCapabilityConfig("heavy", cap));
   EXPECT_EQ(cfg.forCapability("heavy").maxConcurrentRequests, 10);
 }
 
@@ -117,13 +118,13 @@ TEST(GatewayConfigCapability, SetMaxConcurrent_OverridesDefault) {
 
 TEST(GatewayConfigFeatures, SetFeature_EnablesFlag) {
   GatewayConfig cfg;
-  cfg.setFeature("rate_limiting", true);
+  ASSERT_TRUE(cfg.setFeature("rate_limiting", true));
   EXPECT_TRUE(cfg.isEnabled("rate_limiting"));
 }
 
 TEST(GatewayConfigFeatures, SetFeature_DisablesFlag) {
   GatewayConfig cfg;
-  cfg.setFeature("metrics_collection", false);
+  ASSERT_TRUE(cfg.setFeature("metrics_collection", false));
   EXPECT_FALSE(cfg.isEnabled("metrics_collection"));
 }
 
@@ -147,7 +148,7 @@ TEST(GatewayConfigJson, ToJson_ContainsCapabilities) {
   GatewayConfig cfg;
   CapabilityConfig cap;
   cap.timeoutMs = 7000ms;
-  cfg.setCapabilityConfig("my-cap", cap);
+  ASSERT_TRUE(cfg.setCapabilityConfig("my-cap", cap));
 
   const rapidjson::Document doc = cfg.toJson();
   ASSERT_TRUE(doc.HasMember("capabilities"));
@@ -160,8 +161,8 @@ TEST(GatewayConfigJson, LoadFromJson_RoundTrip) {
   CapabilityConfig cap;
   cap.timeoutMs = 9000ms;
   cap.loadBalancing = LoadBalancingStrategy::ROUND_ROBIN;
-  original.setCapabilityConfig("svc", cap);
-  original.setFeature("rate_limiting", true);
+  ASSERT_TRUE(original.setCapabilityConfig("svc", cap));
+  ASSERT_TRUE(original.setFeature("rate_limiting", true));
 
   const rapidjson::Document doc = original.toJson();
 
@@ -182,8 +183,8 @@ TEST(GatewayConfigFile, SaveAndLoad_RoundTrip) {
   CapabilityConfig cap;
   cap.timeoutMs = 12000ms;
   cap.loadBalancing = LoadBalancingStrategy::FASTEST_RESPONSE;
-  original.setCapabilityConfig("analytics", cap);
-  original.setFeature("request_logging", false);
+  ASSERT_TRUE(original.setCapabilityConfig("analytics", cap));
+  ASSERT_TRUE(original.setFeature("request_logging", false));
   ASSERT_TRUE(original.save());
 
   GatewayConfig loaded = GatewayConfig::fromFile(path);
@@ -226,11 +227,95 @@ TEST(GatewayConfigDefaults, SetDefaults_PropagatesGlobally) {
   CapabilityConfig newDefaults;
   newDefaults.timeoutMs = 60000ms;
   newDefaults.loadBalancing = LoadBalancingStrategy::RANDOM;
-  cfg.setDefaults(newDefaults);
+  ASSERT_TRUE(cfg.setDefaults(newDefaults));
 
   // All capabilities without override should use the new default.
   EXPECT_EQ(cfg.timeoutFor("anything"), 60000ms);
   EXPECT_EQ(cfg.lbStrategyFor("anything"), LoadBalancingStrategy::RANDOM);
+}
+
+// ─── Persistence of each change ───────────────────────────────────────────────
+
+namespace {
+// A directory of its own under the temp dir, removed at the end of the test
+struct ScratchDir {
+  std::filesystem::path path;
+  explicit ScratchDir(const std::string& name)
+      : path(std::filesystem::temp_directory_path() / name) {
+    std::filesystem::remove_all(path);
+    std::filesystem::create_directories(path);
+  }
+  ~ScratchDir() { std::filesystem::remove_all(path); }
+};
+} // namespace
+
+TEST(GatewayConfigFile, EachChangeIsSavedWithoutCallingSave) {
+  const ScratchDir dir("rdws_cfg_each_change");
+  const auto path = (dir.path / "gateway.json").string();
+
+  GatewayConfig cfg(path);
+  CapabilityConfig cap;
+  cap.timeoutMs = 7000ms;
+  ASSERT_TRUE(cfg.setCapabilityConfig("analytics", cap));
+  ASSERT_TRUE(cfg.setFeature("rate_limiting", true));
+
+  const GatewayConfig loaded = GatewayConfig::fromFile(path);
+  EXPECT_EQ(loaded.timeoutFor("analytics"), 7000ms);
+  EXPECT_TRUE(loaded.isEnabled("rate_limiting"));
+  EXPECT_FALSE(std::filesystem::exists(path + ".tmp"));
+}
+
+TEST(GatewayConfigFile, AFailedSaveUndoesTheChange) {
+  // No such directory: every save fails
+  GatewayConfig cfg("/nonexistent-rdws-dir/gateway.json");
+  CapabilityConfig cap;
+  cap.timeoutMs = 7000ms;
+
+  EXPECT_FALSE(cfg.setCapabilityConfig("analytics", cap));
+  EXPECT_FALSE(cfg.capabilityOverride("analytics").has_value());
+  EXPECT_EQ(cfg.timeoutFor("analytics"), 30000ms);
+
+  EXPECT_FALSE(cfg.setFeature("rate_limiting", true));
+  EXPECT_FALSE(cfg.isEnabled("rate_limiting"));
+
+  CapabilityConfig defaults;
+  defaults.timeoutMs = 1000ms;
+  EXPECT_FALSE(cfg.setDefaults(defaults));
+  EXPECT_EQ(cfg.defaults().timeoutMs, 30000ms);
+}
+
+TEST(GatewayConfigFile, AFailedSaveLeavesTheFileAsItWas) {
+  const ScratchDir dir("rdws_cfg_failed_save");
+  const auto path = (dir.path / "gateway.json").string();
+
+  GatewayConfig cfg(path);
+  CapabilityConfig cap;
+  cap.timeoutMs = 7000ms;
+  ASSERT_TRUE(cfg.setCapabilityConfig("analytics", cap));
+  std::ifstream before(path);
+  const std::string saved((std::istreambuf_iterator<char>(before)), {});
+
+  // The temporary file can't be created (a directory is in its place), so the next save fails
+  std::filesystem::create_directory(path + ".tmp");
+  EXPECT_FALSE(cfg.removeCapabilityConfig("analytics"));
+  EXPECT_EQ(cfg.timeoutFor("analytics"), 7000ms);
+
+  std::ifstream after(path);
+  EXPECT_EQ(std::string((std::istreambuf_iterator<char>(after)), {}), saved);
+}
+
+TEST(GatewayConfigCapability, OverrideIsStoredWithoutTheDefaults) {
+  GatewayConfig cfg;
+  EXPECT_FALSE(cfg.capabilityOverride("analytics").has_value());
+
+  CapabilityConfig cap;
+  cap.timeoutMs = 7000ms;
+  ASSERT_TRUE(cfg.setCapabilityConfig("analytics", cap));
+
+  const auto stored = cfg.capabilityOverride("analytics");
+  ASSERT_TRUE(stored.has_value());
+  EXPECT_EQ(stored->timeoutMs, 7000ms);
+  EXPECT_FALSE(stored->loadBalancing.has_value()); // the default's, not copied in
 }
 
 } // namespace servicegateway

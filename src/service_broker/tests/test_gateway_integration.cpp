@@ -865,7 +865,7 @@ RequestHandler heldUntil(const std::shared_ptr<std::atomic<bool>>& release) {
 void limit(ServiceGateway& gw, const std::string& capability, int max) {
   CapabilityConfig cfg;
   cfg.maxConcurrentRequests = max;
-  gw.getConfig().setCapabilityConfig(capability, cfg);
+  ASSERT_TRUE(gw.getConfig().setCapabilityConfig(capability, cfg));
 }
 
 std::string sendTo(ServiceGateway& gw, const std::string& capability, std::string& refusal) {
