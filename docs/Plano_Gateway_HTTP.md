@@ -101,7 +101,7 @@ Acrescentados depois (estado de 2026-11-10):
 - ✅ Métricas por capability: latência (avg, p99, min, max), taxa de erro, contagem de timeouts — `MetricsTracker` com ring buffer 200 amostras.
 - ✅ Logs estruturados JSON (spdlog) com requestId ponta a ponta: `http_request`, `http_response`, `response_correlated`, `service_connected`, `service_disconnected`.
 - ✅ Endpoint `GET /metrics` — per-capability `requestCount`, `avgLatencyMs`, `p99LatencyMs`, `errorRate`.
-- ✅ Endpoint `GET /health` — `status`, `uptimeEpochSec`, gateway stats (`activeConnections`, `pendingRequests`), per-service summary.
+- ✅ Endpoint `GET /health` — `status`, `uptimeSec` (desde o `start()` do gateway), gateway stats (`activeConnections`, `pendingRequests`), per-service summary.
 - ✅ Log file rotativo opcional via 4º argumento CLI (`logFile`).
 - Critério de aceite: troubleshooting por requestId sem inspeção manual de socket. ✅
 
