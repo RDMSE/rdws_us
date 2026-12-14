@@ -9,6 +9,11 @@ services:
   rabbitmq:
     image: rabbitmq:3-management
     container_name: rdws_rabbitmq_prod
+    # Pinned: the node is named rabbit@<hostname> and keeps its data in
+    # /var/lib/rabbitmq/mnesia/rabbit@<hostname>. Left to Docker, the hostname is the container id,
+    # so a recreated container started over in an empty directory of the same volume, without the
+    # users, the policies or the queued messages (Plano_Deployment.md §2.3)
+    hostname: rabbitmq
     restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-rdws_user}

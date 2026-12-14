@@ -183,6 +183,11 @@ Na VPS, quatro composes no mesmo projeto (`name: rdws_prod`), cada um com seu ci
   (`total_memory_available_override_value`) e põe o alarme em 80% dele. Com o padrão de 40%, um
   broker ocioso (120–160 MB; ~200 MB durante a subida) já passa do limite, e a ingestão recebe
   timeout em todo publish. O smoke test local da RDWS-273 pegou exatamente isso com o teto de 256M.
+- **RabbitMQ, nome do nó fixo (`hostname: rabbitmq`, QA e prod):** o broker guarda usuários,
+  policies e mensagens em `/var/lib/rabbitmq/mnesia/rabbit@<hostname>`. Sem hostname fixo ele é o id
+  do container, e um container recriado (imagem nova, ambiente ou memória mudados) começava numa
+  pasta vazia do mesmo volume, sem os usuários criados à mão e sem as mensagens que estavam na fila.
+  O QA perdeu assim um usuário na rotação de 2026-12-14 e já tinha três pastas de nó no volume.
 - **Memória (medida no smoke test local, 2026-12-10):** uso real de ~275 MB com tudo ocioso
   (Postgres ~105, RabbitMQ ~137, gateway ~6, cada serviço 2–3). A soma dos tetos é ~1,34 GB, acima
   do 1 GB da VPS: os tetos são limites, não reserva, e cabe com folga enquanto a carga for baixa.
@@ -392,7 +397,8 @@ Quando trocar: um segredo vazou (foi parar num commit, num log, num print), algu
 ou o ambiente vai para um cliente. Os segredos de cada ambiente moram nos secrets do Environment
 do GitHub (`qa`, depois `prod`); o deploy escreve o `.env.<ambiente>` a partir deles e o apaga ao
 fim. Trocar o secret não basta para o Postgres e o RabbitMQ: a senha do volume só é lida na
-primeira subida, então a troca é feita no servidor e depois no secret.
+primeira subida, então a troca é feita no servidor e depois no secret. No RabbitMQ isso depende do nome
+do nó fixo (§2.3): sem ele, a recriação do container no deploy volta para o `RABBITMQ_DEFAULT_*`.
 
 Regras para todas as receitas:
 
