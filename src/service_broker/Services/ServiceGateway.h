@@ -88,6 +88,9 @@ private:
   std::thread tcpListener;
   std::thread unixListener;
   std::atomic<bool> running{false};
+  // When start() ran: /health reports the time since it. steady_clock's own epoch is the host's
+  // boot on Linux, so it can't be sent as is
+  std::atomic<std::chrono::steady_clock::time_point> startedAt{};
   std::atomic<int> tcpServerFd{-1}; // closed in stop() to unblock accept()
   std::atomic<int> unixServerFd{-1};
 

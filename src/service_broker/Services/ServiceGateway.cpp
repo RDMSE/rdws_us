@@ -53,6 +53,7 @@ bool ServiceGateway::start() {
     return false;
   }
 
+  startedAt.store(std::chrono::steady_clock::now());
   running.store(true);
 
   bus_.start();
@@ -1086,9 +1087,11 @@ rapidjson::Document ServiceGateway::getHealth() const {
   doc.SetObject();
   auto& alloc = doc.GetAllocator();
 
-  const auto uptimeSec = std::chrono::duration_cast<std::chrono::seconds>(
-                             std::chrono::steady_clock::now().time_since_epoch())
-                             .count();
+  const int64_t uptimeSec =
+      running.load() ? std::chrono::duration_cast<std::chrono::seconds>(
+                           std::chrono::steady_clock::now() - startedAt.load())
+                           .count()
+                     : 0;
 
 
 
@@ -1167,7 +1170,7 @@ rapidjson::Document ServiceGateway::getHealth() const {
 
   rapidjson::Value docValue = json::JsonObj(alloc)
       .set("status", running.load() ? "healthy" : "stopped")
-      .set("uptimeEpochSec", static_cast<int64_t>(uptimeSec))
+      .set("uptimeSec", uptimeSec)
       .setValue("gateway", std::move(gw))
       .setValue("services", std::move(services))
       .take();

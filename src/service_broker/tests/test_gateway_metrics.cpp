@@ -5,7 +5,9 @@
 
 #include <gtest/gtest.h>
 #include <rapidjson/document.h>
+#include <chrono>
 #include <string>
+#include <thread>
 
 using namespace servicegateway;
 
@@ -103,7 +105,7 @@ TEST(ServiceGatewayHealthTest, FreshGatewayHealthHasRequiredTopLevelFields) {
   auto doc = gw.getHealth();
 
   EXPECT_TRUE(doc.HasMember("status"));
-  EXPECT_TRUE(doc.HasMember("uptimeEpochSec"));
+  EXPECT_TRUE(doc.HasMember("uptimeSec"));
   EXPECT_TRUE(doc.HasMember("gateway"));
   EXPECT_TRUE(doc.HasMember("services"));
 }
@@ -151,9 +153,21 @@ TEST(ServiceGatewayHealthTest, FreshGatewayServicesArrayIsEmpty) {
   EXPECT_TRUE(doc["services"].GetArray().Empty());
 }
 
-TEST(ServiceGatewayHealthTest, UptimeIsNonNegative) {
+TEST(ServiceGatewayHealthTest, UptimeIsZeroBeforeStart) {
   ServiceGateway gw(19015, "/tmp/rdws_gw_test_health6.sock");
 
   auto doc = gw.getHealth();
-  EXPECT_GE(doc["uptimeEpochSec"].GetInt64(), 0);
+  EXPECT_EQ(doc["uptimeSec"].GetInt64(), 0);
+}
+
+TEST(ServiceGatewayHealthTest, UptimeCountsFromStartNotFromTheHostBoot) {
+  ServiceGateway gw(19016, "/tmp/rdws_gw_test_health7.sock");
+  ASSERT_TRUE(gw.start());
+
+  // Counted from the host's boot it would be the machine's uptime, hours or days
+  EXPECT_LE(gw.getHealth()["uptimeSec"].GetInt64(), 1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+  EXPECT_GE(gw.getHealth()["uptimeSec"].GetInt64(), 1);
+
+  gw.stop();
 }

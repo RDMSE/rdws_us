@@ -36,6 +36,9 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   deploy ([RDWS-298]).
 
 ### Corrigido
+- `/health`: o campo `uptimeEpochSec` vira `uptimeSec` e passa a contar desde o `start()` do
+  gateway; antes era o `steady_clock` cru, que no Linux conta desde o boot da máquina e não zerava
+  quando o gateway era recriado ([RDWS-302]).
 - RabbitMQ de QA e de produção com o nome do nó fixo (`hostname: rabbitmq`): um container recriado
   pelo deploy começava numa pasta vazia do volume, sem os usuários criados à mão, as policies e as
   mensagens que ainda estavam na fila ([RDWS-300]).
@@ -403,6 +406,7 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-187]: https://github.com/RDMSE/rdws_us/issues/187
 [RDWS-298]: https://github.com/RDMSE/rdws_us/issues/298
 [RDWS-300]: https://github.com/RDMSE/rdws_us/issues/300
+[RDWS-302]: https://github.com/RDMSE/rdws_us/issues/302
 [RDWS-283]: https://github.com/RDMSE/rdws_us/issues/283
 [RDWS-290]: https://github.com/RDMSE/rdws_us/issues/290
 [RDWS-273]: https://github.com/RDMSE/rdws_us/issues/273
