@@ -31,6 +31,11 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   dos segredos de infraestrutura (banco, RabbitMQ, JWT, chave das PSKs) no `Plano_Deployment.md`,
   §3.3 ([RDWS-298]).
 
+### Corrigido
+- RabbitMQ de QA e de produção com o nome do nó fixo (`hostname: rabbitmq`): um container recriado
+  pelo deploy começava numa pasta vazia do volume, sem os usuários criados à mão, as policies e as
+  mensagens que ainda estavam na fila ([RDWS-300]).
+
 ## [v0.5.0] — 2026-12-11
 
 Atualização de firmware pela rede (OTA), `apiVersion` 3 (deletes em cascata com prévia), as
@@ -393,6 +398,7 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-269]: https://github.com/RDMSE/rdws_us/issues/269
 [RDWS-187]: https://github.com/RDMSE/rdws_us/issues/187
 [RDWS-298]: https://github.com/RDMSE/rdws_us/issues/298
+[RDWS-300]: https://github.com/RDMSE/rdws_us/issues/300
 [RDWS-283]: https://github.com/RDMSE/rdws_us/issues/283
 [RDWS-290]: https://github.com/RDMSE/rdws_us/issues/290
 [RDWS-273]: https://github.com/RDMSE/rdws_us/issues/273
