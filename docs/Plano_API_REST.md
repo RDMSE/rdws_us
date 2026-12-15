@@ -66,7 +66,11 @@ rdws_enviro). Por isso, **sem `?preview=false` nada é apagado**: a resposta diz
 `name` é opcional (até 100 caracteres, pode repetir) e vem como `null` quando não há nome. No `PUT`,
 omitir `name` mantém o atual e `null` apaga, como `elevation_m`.
 
-Os dois `GET` trazem a comunicação do device, pela view `device_liveness`, a mesma do alerta de
+Os dois `GET` trazem `has_active_key`: `false` se a chave foi revogada, ou se o device nunca teve uma
+(cadastrado antes das credenciais). Nos dois casos `credential/rotate` responde `404`, e só recriando o
+device ele ganha outra chave. A chave e a identidade nunca saem aqui.
+
+Os dois `GET` trazem também a comunicação do device, pela view `device_liveness`, a mesma do alerta de
 estação silenciosa:
 
 - `last_seen`: quando o servidor recebeu o último dado; `null` se nunca recebeu.

@@ -9,7 +9,9 @@ static constexpr auto kSelectCols =
     "SELECT id, public_id, field_id, field_public_id, name, type, status, installation_date, "
     "ST_AsText(location) AS location, elevation_m, elevation_source::text AS elevation_source, "
     "is_simulated, created_at, updated_at, updated_by, "
-    "liveness.last_seen, liveness.expected_interval_s, liveness.silent "
+    "liveness.last_seen, liveness.expected_interval_s, liveness.silent, "
+    "EXISTS (SELECT 1 FROM device_credentials credential "
+    "WHERE credential.device_id = devices.id AND credential.status = 'active') AS has_active_key "
     "FROM devices JOIN device_liveness liveness ON liveness.device_id = devices.id";
 
 Device DeviceRepository::deviceFromRow(rdws::database::IResultSet& rs) {
@@ -38,6 +40,7 @@ Device DeviceRepository::deviceFromRow(rdws::database::IResultSet& rs) {
   }
   d.expectedIntervalS = rs.getDouble("expected_interval_s");
   d.silent = rs.getBool("silent");
+  d.hasActiveKey = rs.getBool("has_active_key");
   return d;
 }
 
