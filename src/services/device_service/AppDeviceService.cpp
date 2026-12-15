@@ -115,6 +115,7 @@ rapidjson::Value deviceToJson(const Device& d, rapidjson::Document::AllocatorTyp
   JsonObj obj(alloc);
   obj.set("id", d.publicId)
       .set("field_id", d.fieldPublicId)
+      .setOrNull("name", d.name)
       .set("type", d.type)
       .set("status", d.status)
       .set("is_simulated", d.isSimulated);
@@ -382,6 +383,7 @@ private:
           "Invalid field: installation_date must be an ISO 8601 date or timestamp", 400);
     }
     const DeviceCreate data{.fieldPublicId = fieldId,
+                            .name = json::getString(req, "name"),
                             .type = type,
                             .status = status,
                             .installationDate = installationDate,
@@ -471,6 +473,10 @@ private:
       data.elevationM = elevation->value.IsNumber()
                             ? std::optional<double>(elevation->value.GetDouble())
                             : std::nullopt;
+    }
+    // name: absent = keep, null = clear
+    if (req.HasMember("name")) {
+      data.name = json::getString(req, "name");
     }
     auto t = ctx.profiler.scoped("db.query");
     const auto result = svc.update(id, data);

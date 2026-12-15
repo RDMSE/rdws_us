@@ -7,6 +7,14 @@
       "type": "string",
       "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
     },
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "\\S",
+      "maxLength": 100
+    },
     "type": {
       "type": "string",
       "enum": [

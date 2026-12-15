@@ -63,6 +63,9 @@ rdws_enviro). Por isso, **sem `?preview=false` nada é apagado**: a resposta diz
 | PUT      | /devices/{id}    | device.update    | Atualiza device                   |
 | DELETE   | /devices/{id} | device.delete | Prévia do que vai junto; `?preview=false` remove (admin) |
 
+`name` é opcional (até 100 caracteres, pode repetir) e vem como `null` quando não há nome. No `PUT`,
+omitir `name` mantém o atual e `null` apaga, como `elevation_m`.
+
 Os dois `GET` trazem a comunicação do device, pela view `device_liveness`, a mesma do alerta de
 estação silenciosa:
 

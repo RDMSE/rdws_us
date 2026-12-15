@@ -55,6 +55,21 @@ TEST(CapabilitySchemas, DeviceRefusesUnknownTypeOrStatus) {
   }
 }
 
+TEST(CapabilitySchemas, DeviceNameIsOptionalAndNotBlank) {
+  const auto named = [](const std::string& name) {
+    return R"({"field_id":")" + kId + R"(","type":"other","status":"active","name":)" + name + "}";
+  };
+  for (const std::string capability : {"device.create", "device.update"}) {
+    EXPECT_EQ(refused(capability, named("null")), "");
+    EXPECT_EQ(refused(capability, named(R"("Horta")")), "");
+    EXPECT_EQ(refused(capability, named("\"" + std::string(100, 'x') + "\"")), "");
+    for (const std::string& bad : {std::string(R"("")"), std::string(R"("  ")"), std::string("7"),
+                                   "\"" + std::string(101, 'x') + "\""}) {
+      EXPECT_NE(refused(capability, named(bad)).find("name"), std::string::npos) << bad;
+    }
+  }
+}
+
 TEST(CapabilitySchemas, SensorTypeIsOneOfTheDatabaseEnum) {
   for (const std::string capability : {"sensor.create", "sensor.update"}) {
     for (const std::string type : {"temperature", "moisture", "ph", "humidity", "luminosity",
