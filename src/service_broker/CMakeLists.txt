@@ -28,6 +28,8 @@ add_library(service_gateway_core
         schemas/device_schemas.h
         schemas/sensor_schemas.h
         schemas/device_config_schemas.h
+        schemas/schema_export.h
+        schemas/schema_export.cpp
 )
 
 # Compatibility alias — old name kept for external consumers.
@@ -88,3 +90,6 @@ if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()
 
+# Writes the request schemas to schemas/*.json, for other clients (schemas/README.md)
+add_executable(export_schemas schemas/export_schemas.cpp)
+target_link_libraries(export_schemas PRIVATE service_gateway_core)

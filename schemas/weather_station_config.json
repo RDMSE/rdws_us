@@ -1,0 +1,117 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "weather_station config",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "transmissions_per_day": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1440
+    },
+    "agg_window_s": {
+      "type": "integer",
+      "minimum": 60,
+      "maximum": 3600
+    },
+    "onboard": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "chan",
+          "sensor_id"
+        ],
+        "properties": {
+          "chan": {
+            "enum": [
+              "temp",
+              "humidity",
+              "press"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "sensor_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4294967295
+          }
+        }
+      }
+    },
+    "triggers": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "chan",
+          "op",
+          "thr"
+        ],
+        "properties": {
+          "chan": {
+            "enum": [
+              "temp",
+              "humidity",
+              "press"
+            ]
+          },
+          "op": {
+            "enum": [
+              "lt",
+              "lte",
+              "gt",
+              "gte",
+              "fall",
+              "rise"
+            ]
+          },
+          "thr": {
+            "type": "number"
+          },
+          "hys": {
+            "type": "number",
+            "minimum": 0
+          },
+          "win_s": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "if": {
+          "properties": {
+            "op": {
+              "enum": [
+                "fall",
+                "rise"
+              ]
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "win_s"
+          ],
+          "properties": {
+            "thr": {
+              "exclusiveMinimum": 0
+            }
+          }
+        },
+        "else": {
+          "not": {
+            "required": [
+              "win_s"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -22,5 +22,6 @@ de `src/shared/service/DeviceConfigSchemas.h`: depende do tipo do device e do re
 o que o gateway não conhece.
 
 Para acrescentar uma capability: um `const std::string <NOME>_SCHEMA` (JSON Schema draft-07)
-num `*_schemas.h`, o registro no construtor do `CapabilitySchemaRegistry` e um caso no
-`src/service_broker/tests/test_http_e2e.cpp`.
+num `*_schemas.h`, uma linha em `capabilitySchemas()` (`capability_schema_registry.cpp`), um caso no
+`src/service_broker/tests/test_http_e2e.cpp` e os arquivos de `schemas/`, na raiz, gerados de novo
+(`schemas/README.md`).
