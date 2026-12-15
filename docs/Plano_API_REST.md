@@ -12,7 +12,7 @@ Cada recurso é um microserviço independente que se conecta ao gateway pelo soc
 
 | Método | Path          | Capability   | Descrição                              |
 |--------|---------------|--------------|----------------------------------------|
-| POST   | /auth/login   | auth.login   | Recebe credenciais, retorna JWT Bearer |
+| POST   | /auth/login   | auth.login   | Recebe credenciais, retorna JWT Bearer; `429` por 1 minuto depois de 5 senhas erradas seguidas do mesmo usuário |
 
 > Endpoint público — bypass de autenticação no gateway. Todos os demais endpoints requerem Bearer token.
 

@@ -366,6 +366,19 @@ target_link_libraries(shared_refresh_schedule_tests PRIVATE
 )
 gtest_discover_tests(shared_refresh_schedule_tests)
 
+# --- auth_service's limit on failed logins ---
+add_executable(shared_login_throttle_tests
+    test_login_throttle.cpp
+)
+target_include_directories(shared_login_throttle_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+)
+target_link_libraries(shared_login_throttle_tests PRIVATE
+    gtest_main
+    gtest
+)
+gtest_discover_tests(shared_login_throttle_tests)
+
 add_executable(shared_version_tests
     test_version.cpp
 )
