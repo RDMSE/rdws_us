@@ -18,5 +18,4 @@ deixar de existir, apague o arquivo dele.
 
 Passar no schema não garante que o pedido seja aceito. Os serviços conferem depois o que depende do
 banco ou de outros campos: se o fuso e o registro pai existem, o formato de `installation_date`, os
-sensores de `onboard[]` e os `triggers[]` contra a janela de agregação. Os schemas também não listam
-os valores aceitos em `type` e `status`, que são enums do banco (`db/migrations`).
+sensores de `onboard[]` e os `triggers[]` contra a janela de agregação.

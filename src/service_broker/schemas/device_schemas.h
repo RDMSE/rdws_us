@@ -8,6 +8,9 @@
 
 namespace servicegateway::schemas {
 
+// `type` and `status` are database enums (device_type, device_status): a value added by a
+// migration must be added here too.
+
 // JSON Schema for the `device.create` capability request body.
 // installation_date's precise ISO-8601 format is still validated in
 // AppDeviceService.cpp — this schema only enforces basic shape.
@@ -22,10 +25,11 @@ const std::string DEVICE_CREATE_SCHEMA = R"({
             },
             "type": {
                 "type": "string",
-                "minLength": 1
+                "enum": ["weather_station", "single_sensor", "gateway", "other"]
             },
             "status": {
-                "type": "string"
+                "type": "string",
+                "enum": ["active", "inactive", "maintenance"]
             },
             "installation_date": {
                 "type": "string"
@@ -45,11 +49,11 @@ const std::string DEVICE_UPDATE_SCHEMA = R"({
         "properties": {
             "type": {
                 "type": "string",
-                "minLength": 1
+                "enum": ["weather_station", "single_sensor", "gateway", "other"]
             },
             "status": {
                 "type": "string",
-                "minLength": 1
+                "enum": ["active", "inactive", "maintenance"]
             },
             "elevation_m": {
                 "type": ["number", "null"],

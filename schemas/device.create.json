@@ -9,10 +9,20 @@
     },
     "type": {
       "type": "string",
-      "minLength": 1
+      "enum": [
+        "weather_station",
+        "single_sensor",
+        "gateway",
+        "other"
+      ]
     },
     "status": {
-      "type": "string"
+      "type": "string",
+      "enum": [
+        "active",
+        "inactive",
+        "maintenance"
+      ]
     },
     "installation_date": {
       "type": "string"

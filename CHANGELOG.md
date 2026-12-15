@@ -46,6 +46,9 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   `auth_service` e zera com um login correto ([RDWS-308]).
 
 ### Corrigido
+- Device ou sensor com `type` ou `status` que não existe: a API responde `400` com o campo, em vez de
+  `500`. Os valores aceitos passam a constar dos schemas. Criar um device com `status` vazio, que
+  antes virava `active`, também dá `400`; basta omitir o campo ([RDWS-314]).
 - Config do gateway (`/config/...`): uma mudança que não pode ser gravada no arquivo de config é
   desfeita e responde 500 (antes a falha era ignorada e a mudança se perdia no restart). O arquivo
   é gravado num temporário e renomeado, então um crash no meio não o deixa truncado. O
@@ -439,6 +442,7 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-308]: https://github.com/RDMSE/rdws_us/issues/308
 [RDWS-310]: https://github.com/RDMSE/rdws_us/issues/310
 [RDWS-311]: https://github.com/RDMSE/rdws_us/issues/311
+[RDWS-314]: https://github.com/RDMSE/rdws_us/issues/314
 [RDWS-283]: https://github.com/RDMSE/rdws_us/issues/283
 [RDWS-290]: https://github.com/RDMSE/rdws_us/issues/290
 [RDWS-273]: https://github.com/RDMSE/rdws_us/issues/273

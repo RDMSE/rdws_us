@@ -8,6 +8,8 @@
 
 namespace servicegateway::schemas {
 
+// `type` is a database enum (sensor_type): a value added by a migration must be added here too.
+
 // JSON Schema for the `sensor.create` capability request body.
 const std::string SENSOR_CREATE_SCHEMA = R"({
         "$schema": "http://json-schema.org/draft-07/schema#",
@@ -20,7 +22,7 @@ const std::string SENSOR_CREATE_SCHEMA = R"({
             },
             "type": {
                 "type": "string",
-                "minLength": 1
+                "enum": ["temperature", "moisture", "ph", "humidity", "luminosity", "pressure", "co2", "other"]
             },
             "unit": {
                 "type": "string",
@@ -38,7 +40,7 @@ const std::string SENSOR_UPDATE_SCHEMA = R"({
         "properties": {
             "type": {
                 "type": "string",
-                "minLength": 1
+                "enum": ["temperature", "moisture", "ph", "humidity", "luminosity", "pressure", "co2", "other"]
             },
             "unit": {
                 "type": "string",

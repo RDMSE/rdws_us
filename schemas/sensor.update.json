@@ -5,7 +5,16 @@
   "properties": {
     "type": {
       "type": "string",
-      "minLength": 1
+      "enum": [
+        "temperature",
+        "moisture",
+        "ph",
+        "humidity",
+        "luminosity",
+        "pressure",
+        "co2",
+        "other"
+      ]
     },
     "unit": {
       "type": "string",
