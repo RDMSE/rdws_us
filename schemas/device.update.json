@@ -5,11 +5,20 @@
   "properties": {
     "type": {
       "type": "string",
-      "minLength": 1
+      "enum": [
+        "weather_station",
+        "single_sensor",
+        "gateway",
+        "other"
+      ]
     },
     "status": {
       "type": "string",
-      "minLength": 1
+      "enum": [
+        "active",
+        "inactive",
+        "maintenance"
+      ]
     },
     "elevation_m": {
       "type": [
