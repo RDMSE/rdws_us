@@ -63,6 +63,14 @@ rdws_enviro). Por isso, **sem `?preview=false` nada é apagado**: a resposta diz
 | PUT      | /devices/{id}    | device.update    | Atualiza device                   |
 | DELETE   | /devices/{id} | device.delete | Prévia do que vai junto; `?preview=false` remove (admin) |
 
+Os dois `GET` trazem a comunicação do device, pela view `device_liveness`, a mesma do alerta de
+estação silenciosa:
+
+- `last_seen`: quando o servidor recebeu o último dado; `null` se nunca recebeu.
+- `expected_interval_s`: de quanto em quanto tempo ele deve enviar, pela config.
+- `silent`: `true` sem dados há mais de 3 vezes esse intervalo, ou se nunca enviou. Não olha o
+  `status`: um device em `maintenance` também aparece silencioso.
+
 #### ✅ Rotação e revogação de credencial via REST (2026-10-05)
 
 `device_credential.rotate` e `device_credential.revoke` existem no `DeviceService`

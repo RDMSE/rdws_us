@@ -26,6 +26,10 @@ struct Device {
   std::string createdAt;
   std::string updatedAt;
   std::string updatedBy;
+  // From the device_liveness view, the rule the fleet alert uses
+  std::optional<std::string> lastSeen; // empty if it never sent data
+  double expectedIntervalS = 0;        // how often it's expected to send
+  bool silent = true;                  // no data for too long, or ever
 };
 
 struct DeviceCreate {

@@ -127,6 +127,9 @@ rapidjson::Value deviceToJson(const Device& d, rapidjson::Document::AllocatorTyp
   // Always present (null when unknown): the derived indices read them (V17)
   obj.setOrNull("elevation_m", d.elevationM)
       .setOrNull("elevation_source", d.elevationSource);
+  obj.setOrNull("last_seen", d.lastSeen)
+      .set("expected_interval_s", d.expectedIntervalS)
+      .set("silent", d.silent);
   obj.set("created_at", d.createdAt);
   if (!d.updatedAt.empty()) {
     obj.set("updated_at", d.updatedAt);

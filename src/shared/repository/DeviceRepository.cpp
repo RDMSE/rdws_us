@@ -8,8 +8,9 @@ namespace rdws::device {
 static constexpr auto kSelectCols =
     "SELECT id, public_id, field_id, field_public_id, type, status, installation_date, "
     "ST_AsText(location) AS location, elevation_m, elevation_source::text AS elevation_source, "
-    "is_simulated, created_at, updated_at, updated_by "
-    "FROM devices";
+    "is_simulated, created_at, updated_at, updated_by, "
+    "liveness.last_seen, liveness.expected_interval_s, liveness.silent "
+    "FROM devices JOIN device_liveness liveness ON liveness.device_id = devices.id";
 
 Device DeviceRepository::deviceFromRow(rdws::database::IResultSet& rs) {
   Device d;
@@ -29,6 +30,11 @@ Device DeviceRepository::deviceFromRow(rdws::database::IResultSet& rs) {
   d.createdAt = rs.getString("created_at");
   d.updatedAt = rs.isNull("updated_at") ? "" : rs.getString("updated_at");
   d.updatedBy = rs.isNull("updated_by") ? "" : rs.getString("updated_by");
+  if (!rs.isNull("last_seen")) {
+    d.lastSeen = rs.getString("last_seen");
+  }
+  d.expectedIntervalS = rs.getDouble("expected_interval_s");
+  d.silent = rs.getBool("silent");
   return d;
 }
 

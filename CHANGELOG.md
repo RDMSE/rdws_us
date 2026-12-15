@@ -19,6 +19,10 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
 
 ## [Não lançado]
 
+### Adicionado
+- `GET /devices` e `GET /devices/{id}` trazem `last_seen`, `expected_interval_s` e `silent`, com a
+  mesma regra do alerta de estação silenciosa (view `device_liveness`) ([RDWS-310]).
+
 ### Segurança
 - `scripts/rdws_user.sh` cria usuários do gateway, troca senha e ativa ou desativa, sem API e sem
   a senha na linha de comando (pedida no terminal ou lida do stdin). No QA, o sync de rotas do
@@ -430,6 +434,7 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-303]: https://github.com/RDMSE/rdws_us/issues/303
 [RDWS-304]: https://github.com/RDMSE/rdws_us/issues/304
 [RDWS-308]: https://github.com/RDMSE/rdws_us/issues/308
+[RDWS-310]: https://github.com/RDMSE/rdws_us/issues/310
 [RDWS-283]: https://github.com/RDMSE/rdws_us/issues/283
 [RDWS-290]: https://github.com/RDMSE/rdws_us/issues/290
 [RDWS-273]: https://github.com/RDMSE/rdws_us/issues/273
