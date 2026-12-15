@@ -23,6 +23,11 @@ const std::string DEVICE_CREATE_SCHEMA = R"({
                 "type": "string",
                 "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
             },
+            "name": {
+                "type": ["string", "null"],
+                "pattern": "\\S",
+                "maxLength": 100
+            },
             "type": {
                 "type": "string",
                 "enum": ["weather_station", "single_sensor", "gateway", "other"]
@@ -47,6 +52,11 @@ const std::string DEVICE_UPDATE_SCHEMA = R"({
         "type": "object",
         "title": "device.update",
         "properties": {
+            "name": {
+                "type": ["string", "null"],
+                "pattern": "\\S",
+                "maxLength": 100
+            },
             "type": {
                 "type": "string",
                 "enum": ["weather_station", "single_sensor", "gateway", "other"]

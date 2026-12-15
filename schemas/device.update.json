@@ -3,6 +3,14 @@
   "type": "object",
   "title": "device.update",
   "properties": {
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "\\S",
+      "maxLength": 100
+    },
     "type": {
       "type": "string",
       "enum": [

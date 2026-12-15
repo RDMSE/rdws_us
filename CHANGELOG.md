@@ -20,6 +20,9 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
 ## [Não lançado]
 
 ### Adicionado
+- Devices ganham um `name` opcional, de até 100 caracteres, que pode repetir: aceito em `POST` e
+  `PUT /devices` (no `PUT`, omitir mantém e `null` apaga) e devolvido nos `GET`. O Farm Overview e os
+  alertas de frota mostram "Nome #12", ou o tipo quando não há nome. Migration V25 ([RDWS-316]).
 - `GET /devices` e `GET /devices/{id}` trazem `last_seen`, `expected_interval_s` e `silent`, com a
   mesma regra do alerta de estação silenciosa (view `device_liveness`) ([RDWS-310]).
 - `schemas/*.json`: os schemas dos pedidos e da config da `weather_station`, gerados do código pelo
@@ -443,6 +446,7 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-310]: https://github.com/RDMSE/rdws_us/issues/310
 [RDWS-311]: https://github.com/RDMSE/rdws_us/issues/311
 [RDWS-314]: https://github.com/RDMSE/rdws_us/issues/314
+[RDWS-316]: https://github.com/RDMSE/rdws_us/issues/316
 [RDWS-283]: https://github.com/RDMSE/rdws_us/issues/283
 [RDWS-290]: https://github.com/RDMSE/rdws_us/issues/290
 [RDWS-273]: https://github.com/RDMSE/rdws_us/issues/273

@@ -16,6 +16,7 @@ struct Device {
   std::string publicId;      // UUID: the id the API exposes and receives
   std::string fieldId;       // internal
   std::string fieldPublicId; // the field's public id, copied on create (V20)
+  std::optional<std::string> name; // chosen by the user, may repeat
   std::string type;
   std::string status;
   std::string installationDate; // empty if NULL
@@ -35,6 +36,7 @@ struct Device {
 struct DeviceCreate {
   std::string fieldId;       // internal, resolved from fieldPublicId by the service
   std::string fieldPublicId;
+  std::optional<std::string> name;
   std::string type;
   std::string status;           // defaults to "active" if empty
   std::string installationDate; // empty = NULL
@@ -65,6 +67,8 @@ struct DeviceUpdate {
   // Absent = keep; an empty inner optional = clear; a value = set with source "manual" (the
   // highest priority in D7, so a later automatic source never overwrites it).
   std::optional<std::optional<double>> elevationM;
+  // Absent = keep; an empty inner optional = clear
+  std::optional<std::optional<std::string>> name;
 };
 
 class IDeviceRepository {

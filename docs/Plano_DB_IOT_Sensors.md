@@ -27,6 +27,7 @@ Este arquivo descreve o modelo de dados para o sistema de análise de sensores I
 - **devices**
     - id : BIGINT (PK, auto-increment)
     - field_id : BIGINT (FK → fields.id) NOT NULL
+    - name : VARCHAR(100) — opcional, pode repetir, nunca em branco (V25)
     - type : ENUM('weather_station', 'single_sensor', 'gateway', 'other') NOT NULL
     - installation_date : TIMESTAMPTZ
     - status : ENUM('active', 'inactive', 'maintenance') NOT NULL DEFAULT 'active'

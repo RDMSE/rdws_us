@@ -6,7 +6,7 @@
 namespace rdws::device {
 
 static constexpr auto kSelectCols =
-    "SELECT id, public_id, field_id, field_public_id, type, status, installation_date, "
+    "SELECT id, public_id, field_id, field_public_id, name, type, status, installation_date, "
     "ST_AsText(location) AS location, elevation_m, elevation_source::text AS elevation_source, "
     "is_simulated, created_at, updated_at, updated_by, "
     "liveness.last_seen, liveness.expected_interval_s, liveness.silent "
@@ -18,6 +18,9 @@ Device DeviceRepository::deviceFromRow(rdws::database::IResultSet& rs) {
   d.publicId = rs.getString("public_id");
   d.fieldId = rs.getString("field_id");
   d.fieldPublicId = rs.getString("field_public_id");
+  if (!rs.isNull("name")) {
+    d.name = rs.getString("name");
+  }
   d.type = rs.getString("type");
   d.status = rs.getString("status");
   d.installationDate = rs.isNull("installation_date") ? "" : rs.getString("installation_date");
@@ -90,6 +93,12 @@ DeviceIds DeviceRepository::create(const DeviceCreate& data) {
     placeholders.push_back("$" + std::to_string(params.size()));
   }
 
+  if (data.name) {
+    columns.emplace_back("name");
+    params.push_back(*data.name);
+    placeholders.push_back("$" + std::to_string(params.size()));
+  }
+
   std::string query = "INSERT INTO devices (";
   for (size_t i = 0; i < columns.size(); ++i) {
     query += (i > 0 ? ", " : "") + columns[i];
@@ -117,6 +126,14 @@ bool DeviceRepository::update(const std::string& publicId, const DeviceUpdate& d
                ", elevation_source='manual'";
     } else {
       query += ", elevation_m=NULL, elevation_source=NULL";
+    }
+  }
+  if (data.name) {
+    if (*data.name) {
+      params.push_back(**data.name);
+      query += ", name=$" + std::to_string(params.size());
+    } else {
+      query += ", name=NULL";
     }
   }
   params.push_back(publicId);
