@@ -49,8 +49,8 @@ std::string parseLocationWkt(const rapidjson::Document& req) {
   if (location == nullptr) {
     return {};
   }
-  const auto lat = json::getDouble(*location, "lat");
-  const auto lng = json::getDouble(*location, "lng");
+  const auto lat = json::getNumber(*location, "lat");
+  const auto lng = json::getNumber(*location, "lng");
   if (!lat.has_value() || !lng.has_value()) {
     return {};
   }

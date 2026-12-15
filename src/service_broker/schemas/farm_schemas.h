@@ -16,14 +16,16 @@ const std::string FARM_CREATE_SCHEMA = R"({
         "properties": {
             "name": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 255
             },
             "location": {
                 "type": "object",
                 "properties": {
-                    "lat": { "type": "number" },
-                    "lng": { "type": "number" }
-                }
+                    "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+                    "lng": { "type": "number", "minimum": -180, "maximum": 180 }
+                },
+                "required": ["lat", "lng"]
             },
             "timezone": {
                 "type": "string",
@@ -41,7 +43,16 @@ const std::string FARM_UPDATE_SCHEMA = R"({
         "properties": {
             "name": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 255
+            },
+            "location": {
+                "type": "object",
+                "properties": {
+                    "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+                    "lng": { "type": "number", "minimum": -180, "maximum": 180 }
+                },
+                "required": ["lat", "lng"]
             },
             "timezone": {
                 "type": "string",

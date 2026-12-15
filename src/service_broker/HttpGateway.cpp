@@ -110,7 +110,7 @@ std::string formatPrometheusMetrics(const rapidjson::Document& metrics,
   if (const auto* capabilities = json::getArray(metrics, "capabilities")) {
     for (const auto& cap : capabilities->GetArray()) {
       const auto name = json::getString(cap, "capability").value_or("unknown");
-      const auto avg = json::getDouble(cap, "avgLatencyMs").value_or(0.0);
+      const auto avg = json::getNumber(cap, "avgLatencyMs").value_or(0.0);
       out << "rdws_gateway_latency_avg_ms{capability=\"" << escapePrometheusLabel(name)
           << "\"} " << avg << '\n';
     }
@@ -121,7 +121,7 @@ std::string formatPrometheusMetrics(const rapidjson::Document& metrics,
   if (const auto* capabilities = json::getArray(metrics, "capabilities")) {
     for (const auto& cap : capabilities->GetArray()) {
       const auto name = json::getString(cap, "capability").value_or("unknown");
-      const auto p99 = json::getDouble(cap, "p99LatencyMs").value_or(0.0);
+      const auto p99 = json::getNumber(cap, "p99LatencyMs").value_or(0.0);
       out << "rdws_gateway_latency_p99_ms{capability=\"" << escapePrometheusLabel(name)
           << "\"} " << p99 << '\n';
     }

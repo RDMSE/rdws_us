@@ -26,7 +26,8 @@ const std::string SENSOR_CREATE_SCHEMA = R"({
             },
             "unit": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 32
             }
         },
         "required": ["device_id", "type", "unit"]
@@ -44,7 +45,8 @@ const std::string SENSOR_UPDATE_SCHEMA = R"({
             },
             "unit": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 32
             }
         },
         "required": ["type", "unit"]

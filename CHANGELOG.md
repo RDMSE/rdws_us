@@ -49,6 +49,11 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   `auth_service` e zera com um login correto ([RDWS-308]).
 
 ### Corrigido
+- Números inteiros em `area` (`POST /fields`) e em `location` (`POST` e `PUT /farms`) eram descartados
+  sem erro: `"area": 12` respondia com sucesso e gravava o campo sem área. Valores que não cabem no banco dão
+  `400` com o campo, em vez de `500`: nome de fazenda e de campo acima de 255 caracteres, unidade de
+  sensor acima de 32, `area` fora de 0 a 99.999.999. `location` exige `lat` e `lng`, dentro dos limites
+  do mapa. `area` como texto, que antes era aceita, também dá `400` ([RDWS-318]).
 - Device ou sensor com `type` ou `status` que não existe: a API responde `400` com o campo, em vez de
   `500`. Os valores aceitos passam a constar dos schemas. Criar um device com `status` vazio, que
   antes virava `active`, também dá `400`; basta omitir o campo ([RDWS-314]).
@@ -447,6 +452,7 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-311]: https://github.com/RDMSE/rdws_us/issues/311
 [RDWS-314]: https://github.com/RDMSE/rdws_us/issues/314
 [RDWS-316]: https://github.com/RDMSE/rdws_us/issues/316
+[RDWS-318]: https://github.com/RDMSE/rdws_us/issues/318
 [RDWS-283]: https://github.com/RDMSE/rdws_us/issues/283
 [RDWS-290]: https://github.com/RDMSE/rdws_us/issues/290
 [RDWS-273]: https://github.com/RDMSE/rdws_us/issues/273
