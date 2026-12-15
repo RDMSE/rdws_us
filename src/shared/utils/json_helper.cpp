@@ -47,13 +47,6 @@ std::optional<bool> getBool(const rapidjson::Value& doc, const std::string& fiel
   return std::nullopt;
 }
 
-std::optional<double> getDouble(const rapidjson::Value& doc, const std::string& field) {
-  if (hasField(doc, field) && doc[field.c_str()].IsDouble()) {
-    return doc[field.c_str()].GetDouble();
-  }
-  return std::nullopt;
-}
-
 std::optional<double> getNumber(const rapidjson::Value& doc, const std::string& field) {
   if (hasField(doc, field) && doc[field.c_str()].IsNumber()) {
     return doc[field.c_str()].GetDouble();

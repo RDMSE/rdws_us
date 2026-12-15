@@ -283,7 +283,7 @@ private:
             if (const auto valInt64 = json::getInt64(stats, k); valInt64.has_value()) {
               return std::to_string(valInt64.value());
             }
-            if (const auto valDouble = json::getDouble(stats, k); valDouble.has_value()) {
+            if (const auto valDouble = json::getNumber(stats, k); valDouble.has_value()) {
               return std::to_string(valDouble.value());
             }
             return "0";

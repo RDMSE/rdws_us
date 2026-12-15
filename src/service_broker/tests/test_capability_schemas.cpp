@@ -79,3 +79,48 @@ TEST(CapabilitySchemas, SensorTypeIsOneOfTheDatabaseEnum) {
     EXPECT_NE(refused(capability, sensor("noise")).find("type"), std::string::npos);
   }
 }
+
+TEST(CapabilitySchemas, TextsFitTheirColumns) {
+  const auto withText = [](const std::string& field, std::size_t length) {
+    return R"({"farm_id":")" + kId + R"(","device_id":")" + kId + R"(","type":"ph",")" + field +
+           "\":\"" + std::string(length, 'x') + "\"}";
+  };
+  for (const std::string capability : {"farm.create", "farm.update", "field.create", "field.update"}) {
+    EXPECT_EQ(refused(capability, withText("name", 255)), "") << capability;
+    EXPECT_NE(refused(capability, withText("name", 256)).find("name"), std::string::npos)
+        << capability;
+  }
+  for (const std::string capability : {"sensor.create", "sensor.update"}) {
+    EXPECT_EQ(refused(capability, withText("unit", 32)), "") << capability;
+    EXPECT_NE(refused(capability, withText("unit", 33)).find("unit"), std::string::npos)
+        << capability;
+  }
+}
+
+TEST(CapabilitySchemas, FieldAreaIsANumberThatFits) {
+  const auto field = [](const std::string& area) {
+    return R"({"farm_id":")" + kId + R"(","name":"a","area":)" + area + "}";
+  };
+  for (const std::string area : {"0", "12", "12.5", "99999999"}) {
+    EXPECT_EQ(refused("field.create", field(area)), "") << area;
+  }
+  for (const std::string area : {"-1", "100000000", R"("12.5")", "null"}) {
+    EXPECT_NE(refused("field.create", field(area)).find("area"), std::string::npos) << area;
+  }
+}
+
+TEST(CapabilitySchemas, FarmLocationIsAWholePlaceOnTheMap) {
+  const auto farm = [](const std::string& location) {
+    return R"({"name":"a","location":)" + location + "}";
+  };
+  for (const std::string capability : {"farm.create", "farm.update"}) {
+    EXPECT_EQ(refused(capability, farm(R"({"lat":-90,"lng":180})")), "") << capability;
+    EXPECT_EQ(refused(capability, farm(R"({"lat":-22.9,"lng":-47.1})")), "") << capability;
+    for (const std::string location :
+         {R"({"lat":90.1,"lng":0})", R"({"lat":0,"lng":-181})", R"({"lat":1})", R"({"lng":1})",
+          "{}", R"({"lat":"1","lng":"2"})", "null"}) {
+      EXPECT_NE(refused(capability, farm(location)).find("location"), std::string::npos)
+          << capability << " " << location;
+    }
+  }
+}

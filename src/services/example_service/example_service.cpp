@@ -104,8 +104,8 @@ private:
 
   static void addMathResponse(const rapidjson::Document& request, rapidjson::Document& response,
                               rapidjson::Document::AllocatorType& allocator) {
-    const double a = json::getDouble(request, "a").value_or(0.0);
-    const double b = json::getDouble(request, "b").value_or(0.0);
+    const double a = json::getNumber(request, "a").value_or(0.0);
+    const double b = json::getNumber(request, "b").value_or(0.0);
     const std::string operation = json::getString(request, "operation").value_or("add");
 
     rapidjson::Value result(rapidjson::kObjectType);

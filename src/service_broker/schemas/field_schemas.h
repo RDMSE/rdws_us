@@ -20,10 +20,13 @@ const std::string FIELD_CREATE_SCHEMA = R"({
             },
             "name": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 255
             },
             "area": {
-                "type": ["number", "string"]
+                "type": "number",
+                "minimum": 0,
+                "maximum": 99999999
             }
         },
         "required": ["farm_id", "name"]
@@ -37,7 +40,8 @@ const std::string FIELD_UPDATE_SCHEMA = R"({
         "properties": {
             "name": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 255
             }
         },
         "required": ["name"]

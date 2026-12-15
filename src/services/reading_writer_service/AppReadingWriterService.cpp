@@ -383,7 +383,7 @@ private:
 
     const auto sensorId = json::getString(doc, "sensor_id");
     const auto timestamp = json::getString(doc, "timestamp");
-    const auto value = json::getDouble(doc, "value");
+    const auto value = json::getNumber(doc, "value");
     if (!sensorId || !timestamp || !value) {
       return deadLetter(deadReadings_, body, "missing_field", "",
                         "sensor_id, timestamp and value are required");

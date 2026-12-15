@@ -224,13 +224,8 @@ private:
     }
 
     auto getArea = [&]() -> std::string {
-      if (const auto valDouble = json::getDouble(req, "area")) {
-        return std::to_string(valDouble.value());
-      }
-      if (const auto valStr = json::getString(req, "area")) {
-        return valStr.value();
-      }
-      return "";
+      const auto area = json::getNumber(req, "area");
+      return area ? std::to_string(*area) : std::string{};
     };
 
     const FieldCreate data {

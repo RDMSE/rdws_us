@@ -62,3 +62,13 @@ TEST(JsonObj, SetNullAndSetOrNull) {
   EXPECT_STREQ(value["text"].GetString(), "v24");
 }
 
+
+TEST(GetNumber, TakesWholeAndDecimalNumbersOnly) {
+  const auto doc = parse(R"({"whole":12,"negative":-15,"decimal":12.5,"text":"12"})");
+  using rdws::utils::json::getNumber;
+  EXPECT_EQ(getNumber(doc, "whole"), 12.0);
+  EXPECT_EQ(getNumber(doc, "negative"), -15.0);
+  EXPECT_EQ(getNumber(doc, "decimal"), 12.5);
+  EXPECT_EQ(getNumber(doc, "text"), std::nullopt);
+  EXPECT_EQ(getNumber(doc, "absent"), std::nullopt);
+}
