@@ -102,3 +102,17 @@ target_link_libraries(service_gateway_http_e2e_test PRIVATE
 gtest_discover_tests(service_gateway_http_e2e_test
     PROPERTIES TIMEOUT 60
 )
+
+# --- schemas/*.json are up to date with the schemas in the code ---
+add_executable(service_gateway_schema_export_test
+        test_schema_export.cpp
+)
+target_compile_definitions(service_gateway_schema_export_test PRIVATE
+    RDWS_SCHEMAS_DIR="${CMAKE_SOURCE_DIR}/schemas"
+)
+target_link_libraries(service_gateway_schema_export_test PRIVATE
+    service_gateway_core
+    gtest_main
+    gtest
+)
+gtest_discover_tests(service_gateway_schema_export_test)

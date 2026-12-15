@@ -6,12 +6,16 @@
 
 #include "../../shared/validator/schema_validator.h"
 
+#include <map>
 #include <rapidjson/document.h>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 namespace servicegateway::schemas {
+
+// The JSON Schema of each capability's request body, by capability name
+[[nodiscard]] const std::map<std::string, std::string>& capabilitySchemas();
 
 // Maps write capability names (e.g. "farm.create") to the SchemaValidator that
 // validates their request body. Capabilities with no registered schema (reads,

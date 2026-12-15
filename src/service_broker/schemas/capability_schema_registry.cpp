@@ -13,20 +13,25 @@ namespace servicegateway::schemas {
 
 using rdws::utils::validator::SchemaValidator;
 
-CapabilitySchemaRegistry::CapabilitySchemaRegistry() {
-  auto add = [this](const std::string& capability, const std::string& schema) {
-    validators_.emplace(capability, SchemaValidator::fromString(capability, schema));
+const std::map<std::string, std::string>& capabilitySchemas() {
+  static const std::map<std::string, std::string> schemas = {
+      {"farm.create", FARM_CREATE_SCHEMA},
+      {"farm.update", FARM_UPDATE_SCHEMA},
+      {"field.create", FIELD_CREATE_SCHEMA},
+      {"field.update", FIELD_UPDATE_SCHEMA},
+      {"device.create", DEVICE_CREATE_SCHEMA},
+      {"device.update", DEVICE_UPDATE_SCHEMA},
+      {"sensor.create", SENSOR_CREATE_SCHEMA},
+      {"sensor.update", SENSOR_UPDATE_SCHEMA},
+      {"device_config.update", DEVICE_CONFIG_UPDATE_SCHEMA},
   };
+  return schemas;
+}
 
-  add("farm.create", FARM_CREATE_SCHEMA);
-  add("farm.update", FARM_UPDATE_SCHEMA);
-  add("field.create", FIELD_CREATE_SCHEMA);
-  add("field.update", FIELD_UPDATE_SCHEMA);
-  add("device.create", DEVICE_CREATE_SCHEMA);
-  add("device.update", DEVICE_UPDATE_SCHEMA);
-  add("sensor.create", SENSOR_CREATE_SCHEMA);
-  add("sensor.update", SENSOR_UPDATE_SCHEMA);
-  add("device_config.update", DEVICE_CONFIG_UPDATE_SCHEMA);
+CapabilitySchemaRegistry::CapabilitySchemaRegistry() {
+  for (const auto& [capability, schema] : capabilitySchemas()) {
+    validators_.emplace(capability, SchemaValidator::fromString(capability, schema));
+  }
 }
 
 std::vector<rdws::utils::validator::ValidationError>

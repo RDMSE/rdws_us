@@ -1,0 +1,28 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "title": "device.create",
+  "properties": {
+    "field_id": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "type": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "type": "string"
+    },
+    "installation_date": {
+      "type": "string"
+    },
+    "is_simulated": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "field_id",
+    "type"
+  ]
+}
