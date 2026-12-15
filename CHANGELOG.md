@@ -34,6 +34,9 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   produção) a recebe em `FLYWAY_PASSWORD`, e o `scripts/qa_simulators.sh` a repassa com
   `docker run -e DB_PASSWORD`, sem o valor; antes ela aparecia no `ps` do servidor durante o
   deploy ([RDWS-298]).
+- `POST /auth/login`: depois de 5 senhas erradas seguidas para o mesmo usuário, exista ele ou não, o
+  login responde `429` por 1 minuto, mesmo com a senha certa. A contagem fica na memória do
+  `auth_service` e zera com um login correto ([RDWS-308]).
 
 ### Corrigido
 - Config do gateway (`/config/...`): uma mudança que não pode ser gravada no arquivo de config é
@@ -426,6 +429,7 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-302]: https://github.com/RDMSE/rdws_us/issues/302
 [RDWS-303]: https://github.com/RDMSE/rdws_us/issues/303
 [RDWS-304]: https://github.com/RDMSE/rdws_us/issues/304
+[RDWS-308]: https://github.com/RDMSE/rdws_us/issues/308
 [RDWS-283]: https://github.com/RDMSE/rdws_us/issues/283
 [RDWS-290]: https://github.com/RDMSE/rdws_us/issues/290
 [RDWS-273]: https://github.com/RDMSE/rdws_us/issues/273

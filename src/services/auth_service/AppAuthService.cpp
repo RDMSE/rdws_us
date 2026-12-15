@@ -13,6 +13,7 @@
 #include "../../shared/utils/logger.h"
 #include "../../shared/utils/profiler.h"
 #include "../../shared/utils/response_helper.h"
+#include "LoginThrottle.h"
 #include "rdws_version.h"
 
 #include <atomic>
@@ -79,6 +80,7 @@ private:
   std::unique_ptr<ServiceClient> client;
   std::string gatewayAddress;
   std::atomic<bool> running{false};
+  rdws::auth::LoginThrottle throttle_;
 
 public:
   AppAuthService(const std::string& serviceId, const std::string& machineName, std::string broker)
@@ -125,7 +127,7 @@ public:
   }
 
 private:
-  [[nodiscard]] rapidjson::Document processRequest(const rapidjson::Document& request) const {
+  [[nodiscard]] rapidjson::Document processRequest(const rapidjson::Document& request) {
     const auto cap = json::getString(request, "capability").value_or("");
     logger::info("Dispatching capability", cap);
 
@@ -138,7 +140,7 @@ private:
     return ResponseHelper::returnErrorDoc("Unknown capability: " + cap, 404);
   }
 
-  [[nodiscard]] rapidjson::Document handleLogin(const rapidjson::Document& request) const {
+  [[nodiscard]] rapidjson::Document handleLogin(const rapidjson::Document& request) {
     logger::info("auth.login request received");
     // Extract credentials from top-level body fields (spread by HttpGateway)
     std::string username = json::getString(request, "username").value_or("");
@@ -148,6 +150,13 @@ private:
       return ResponseHelper::returnErrorDoc("username and password are required", 400);
     }
 
+    // Before the password check, and the same for a username that doesn't exist
+    if (const auto wait = throttle_.begin(username)) {
+      return ResponseHelper::returnErrorDoc(
+          fmt::format("Too many failed login attempts, try again in {} s", wait->count()), 429);
+    }
+
+    bool counted = false; // each attempt ends in the throttle exactly once
     try {
       PostgreSQLDatabase db;
 
@@ -158,8 +167,15 @@ private:
           {username, password});
 
       if (!rs->next()) {
+        counted = true;
+        if (throttle_.onFailure(username)) {
+          logger::warn("auth.login blocked after repeated failures", "username=" + username);
+        }
         return ResponseHelper::returnErrorDoc("Invalid credentials", 401);
       }
+
+      counted = true;
+      throttle_.onSuccess(username);
 
       const std::string userId = rs->getString("id");
       const std::string uname = rs->getString("username");
@@ -182,6 +198,9 @@ private:
           .take();
       });
     } catch (const std::exception& e) {
+      if (!counted) {
+        throttle_.onError(username);
+      }
       logger::error("DB error", identity.serviceId + " " + e.what());
       return ResponseHelper::returnErrorDoc("Internal server error", 500);
     }

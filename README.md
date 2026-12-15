@@ -25,7 +25,7 @@ Microserviços (registram capabilities, processam requests, respondem)
 
 | Serviço | Capabilities | Descrição |
 |---|---|---|
-| `auth_service` | `auth.login` | Autenticação; emite JWT Bearer (HS256). Endpoint público, sem auth prévia. |
+| `auth_service` | `auth.login` | Autenticação; emite JWT Bearer (HS256). Endpoint público, sem auth prévia. Depois de 5 senhas erradas seguidas, o usuário é recusado por 1 minuto (`429`). |
 | `farm_service` | `farm.list/get/create/update/delete` | CRUD de fazendas. |
 | `field_service` | `field.list/get/create/update/delete` | CRUD de campos (associados a uma fazenda). |
 | `device_service` | `device.list/get/create/update/delete` + `device_credential.get_active/rotate/revoke/list_active` (internas) | CRUD de devices (associados a um campo) + credenciais PSK por device (`device_credentials`, AES-256-GCM em repouso). As `device_credential.*` são internas — ausentes de `routes.json`, só chamáveis via `ServiceClient::invoke` por outro serviço. |
