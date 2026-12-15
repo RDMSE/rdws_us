@@ -31,6 +31,7 @@ struct Device {
   std::optional<std::string> lastSeen; // empty if it never sent data
   double expectedIntervalS = 0;        // how often it's expected to send
   bool silent = true;                  // no data for too long, or ever
+  bool hasActiveKey = false; // false if revoked or never given: it can't get another
 };
 
 struct DeviceCreate {

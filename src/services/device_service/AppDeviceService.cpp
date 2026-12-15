@@ -130,7 +130,8 @@ rapidjson::Value deviceToJson(const Device& d, rapidjson::Document::AllocatorTyp
       .setOrNull("elevation_source", d.elevationSource);
   obj.setOrNull("last_seen", d.lastSeen)
       .set("expected_interval_s", d.expectedIntervalS)
-      .set("silent", d.silent);
+      .set("silent", d.silent)
+      .set("has_active_key", d.hasActiveKey);
   obj.set("created_at", d.createdAt);
   if (!d.updatedAt.empty()) {
     obj.set("updated_at", d.updatedAt);
