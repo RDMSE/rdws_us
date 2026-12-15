@@ -17,3 +17,9 @@ params:path {
 auth:bearer {
   token: {{jwtToken}}
 }
+
+docs {
+  last_seen: when the server last got data from the device, null if never.
+  expected_interval_s: how often it should send, from its config.
+  silent: no data for more than 3 times that interval, or never.
+}
