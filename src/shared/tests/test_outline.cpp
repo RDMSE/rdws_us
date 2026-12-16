@@ -12,6 +12,8 @@
 using rdws::geo::kMaxOutlinePoints;
 using rdws::geo::Outline;
 using rdws::geo::outlineFromGeoJson;
+using rdws::geo::readCreate;
+using rdws::geo::readUpdate;
 
 namespace {
 
@@ -58,7 +60,11 @@ TEST(Outline, RefusesWhatIsNoPolygon) {
       {"{}", "GeoJSON Polygon"},
       {R"({"type":"Polygon"})", "GeoJSON Polygon"},
       {R"({"type":"Polygon","coordinates":[]})", "GeoJSON Polygon"},
-      {R"({"type":"MultiPolygon","coordinates":[[[[0,0],[1,0],[1,1],[0,0]]]]})", "GeoJSON Polygon"},
+      {R"({"type":"MultiPolygon","coordinates":[]})", "GeoJSON Polygon"},
+      {R"({"type":"MultiPolygon","coordinates":[[]]})", "GeoJSON Polygon"},
+      {R"({"type":"MultiPolygon","coordinates":[[[0,0],[1,0],[1,1],[0,0]]]})", "at least 4"},
+      {R"({"type":"MultiPolygon","coordinates":[[[[0,0],[1,0],[1,1],[0,0]]],[[[5,5],[6,5],[6,6],[5,6]]]]})", "closed"},
+      {R"({"type":"LineString","coordinates":[[0,0],[1,0]]})", "GeoJSON Polygon"},
       {R"({"type":"Polygon","coordinates":[[]]})", "at least 4"},
       {R"({"type":"Polygon","coordinates":[[[0,0],[1,0],[0,0]]]})", "at least 4"},
       {R"({"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,1]]]})", "closed"},
@@ -77,4 +83,44 @@ TEST(Outline, CountsThePointsOfAllRings) {
   EXPECT_EQ(polygon("[" + ring(kMaxOutlinePoints) + "]").problem, "");
   EXPECT_NE(polygon("[" + ring(kMaxOutlinePoints + 1) + "]").problem, "");
   EXPECT_NE(polygon("[" + ring(kMaxOutlinePoints) + "," + ring(4) + "]").problem, "");
+}
+
+TEST(Outline, SeveralPartsEachWithItsHoles) {
+  const auto outline = read(R"({"type":"MultiPolygon","coordinates":[
+      [[[0,0],[9,0],[9,9],[0,0]],[[5,1],[6,1],[6,2],[5,1]]],
+      [[[20,0],[21,0],[21,1],[20,0]]]]})");
+  EXPECT_EQ(outline.problem, "");
+  EXPECT_EQ(outline.wkt, "MULTIPOLYGON(((0 0,9 0,9 9,0 0),(5 1,6 1,6 2,5 1)),((20 0,21 0,21 1,20 0)))");
+}
+
+TEST(Outline, CountsThePointsOfAllParts) {
+  const auto parts = [](const std::string& a, const std::string& b) {
+    return read(R"({"type":"MultiPolygon","coordinates":[[)" + a + "],[" + b + "]]}").problem;
+  };
+  EXPECT_EQ(parts(ring(kMaxOutlinePoints - 4), ring(4)), "");
+  EXPECT_NE(parts(ring(kMaxOutlinePoints), ring(4)).find("5000"), std::string::npos);
+}
+
+TEST(OutlineInput, ACreateTakesWhatIsGiven) {
+  rapidjson::Document doc;
+  doc.Parse(R"({"area_ha":12.5})");
+  EXPECT_EQ(std::stod(readCreate(doc).area), 12.5);
+  EXPECT_EQ(readCreate(doc).outline, "");
+  doc.Parse(R"({"geometry":{"type":"Point","coordinates":[1,2]}})");
+  EXPECT_EQ(readCreate(doc).problem,
+            "Invalid field: geometry: it must be a GeoJSON Polygon or MultiPolygon");
+}
+
+TEST(OutlineInput, AnUpdateTellsAbsentFromNull) {
+  rapidjson::Document doc;
+  doc.Parse("{}");
+  EXPECT_FALSE(readUpdate(doc).outline.has_value());
+  EXPECT_FALSE(readUpdate(doc).area.has_value());
+  doc.Parse(R"({"geometry":null,"area_ha":null})");
+  const auto cleared = readUpdate(doc);
+  ASSERT_TRUE(cleared.outline.has_value() && cleared.area.has_value());
+  EXPECT_FALSE(cleared.outline->has_value());
+  EXPECT_FALSE(cleared.area->has_value());
+  doc.Parse(R"({"geometry":{"type":"Polygon","coordinates":[]}})");
+  EXPECT_NE(readUpdate(doc).problem, "");
 }

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../database/idatabase.h"
+#include "../geo/area.h"
 
 #include <optional>
 #include <string>
@@ -36,27 +37,17 @@ struct FieldCreate {
 struct FieldUpdate {
   std::string name;
   std::string updatedBy;
-  // Absent = keep; an empty inner optional = clear
-  std::optional<std::optional<std::string>> outline; // WKT
-  std::optional<std::optional<std::string>> area;
+  rdws::geo::Change outline; // WKT
+  rdws::geo::Change area;
 };
 
-struct OutlineCheck {
-  std::string problem; // empty when the outline is fine
-  std::string area;    // hectares, measured on the ellipsoid
-};
-
-class IFieldRepository {
+class IFieldRepository : public rdws::geo::IOutlineChecker {
 public:
-  virtual ~IFieldRepository() = default;
-
   // farmPublicId empty = every field
   [[nodiscard]] virtual std::vector<Field> findAll(const std::string& farmPublicId = {}) = 0;
   // By the internal id: only for other services (field.ref), never from an API path
   [[nodiscard]] virtual std::optional<Field> findById(const std::string& id) = 0;
   [[nodiscard]] virtual std::optional<Field> findByPublicId(const std::string& publicId) = 0;
-  // Whether PostGIS takes the outline for a valid polygon, and its area. Writes nothing.
-  [[nodiscard]] virtual OutlineCheck checkOutline(const std::string& wkt) = 0;
   // Returns the new field's public id
   [[nodiscard]] virtual std::string create(const FieldCreate& data) = 0;
   // false = no field with that public id
@@ -71,7 +62,7 @@ public:
   [[nodiscard]] std::vector<Field> findAll(const std::string& farmPublicId = {}) override;
   [[nodiscard]] std::optional<Field> findById(const std::string& id) override;
   [[nodiscard]] std::optional<Field> findByPublicId(const std::string& publicId) override;
-  [[nodiscard]] OutlineCheck checkOutline(const std::string& wkt) override;
+  [[nodiscard]] rdws::geo::OutlineCheck checkOutline(const std::string& wkt) override;
   [[nodiscard]] std::string create(const FieldCreate& data) override;
   [[nodiscard]] bool update(const std::string& publicId, const FieldUpdate& data) override;
   [[nodiscard]] bool remove(const std::string& publicId) override;

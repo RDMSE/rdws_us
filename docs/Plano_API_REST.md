@@ -43,6 +43,21 @@ rdws_enviro). Por isso, **sem `?preview=false` nada é apagado**: a resposta diz
 | PUT      | /farms/{id}   | farm.update     | Atualiza fazenda          |
 | DELETE   | /farms/{id} | farm.delete | Prévia do que vai junto; `?preview=false` remove (admin) |
 
+Contorno e área, em `/farms` e `/fields` (RDWS-330, RDWS-334):
+
+- `POST` e `PUT` aceitam `geometry`: um `Polygon` GeoJSON, ou um `MultiPolygon` quando a terra está em
+  partes separadas. Longitude antes da latitude, com buracos se houver e até 5000 pontos no total. O
+  `GET` devolve WKT, `POLYGON` ou `MULTIPOLYGON`, como foi enviado.
+- A área é `area_ha`, sempre em hectares (RDWS-332, `apiVersion` 5). Mostrar em outra unidade fica com o
+  cliente.
+- Com contorno, a `area_ha` é a soma das partes, sem os buracos, e mandar `area_ha` dá `400`. Sem
+  contorno, ela pode ser digitada.
+- No `PUT`, omitir `geometry` ou `area_ha` mantém, e `null` apaga. Apagar o contorno mantém a última área.
+  O contorno é trocado inteiro: para acrescentar uma parte, mande todas.
+- Um contorno que se cruza, não fecha ou sai dos limites do mapa dá `400` com o motivo, e nada é gravado.
+  O mesmo vale para partes que se sobrepõem ou dividem uma borda. Partes que só se tocam num ponto passam.
+- O `location` da fazenda é independente do contorno.
+
 ### FieldService
 
 | Método   | Path           | Capability     | Descrição                       |
@@ -53,16 +68,8 @@ rdws_enviro). Por isso, **sem `?preview=false` nada é apagado**: a resposta diz
 | PUT      | /fields/{id}   | field.update   | Atualiza campo                  |
 | DELETE   | /fields/{id} | field.delete | Prévia do que vai junto; `?preview=false` remove (admin) |
 
-Contorno e área (RDWS-330):
-
-- `POST` e `PUT` aceitam `geometry`: um `Polygon` GeoJSON, longitude antes da latitude, com buracos se
-  houver e até 5000 pontos no total. O `GET` devolve o contorno em WKT.
-- A área é `area_ha`, sempre em hectares (RDWS-332, `apiVersion` 5). Mostrar em outra unidade fica com o
-  cliente. O nome antigo, `area`, dá `400`.
-- Com contorno, a `area_ha` é calculada dele, e mandar `area_ha` dá `400`. Sem contorno, o `PUT` aceita
-  `area_ha`.
-- No `PUT`, omitir `geometry` ou `area_ha` mantém, e `null` apaga. Apagar o contorno mantém a última área.
-- Um contorno que se cruza, não fecha ou sai dos limites do mapa dá `400` com o motivo, e nada é gravado.
+O contorno e a área seguem as mesmas regras da fazenda, descritas no FarmService. O nome antigo da
+área, `area`, dá `400`.
 
 ### DeviceService
 

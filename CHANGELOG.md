@@ -29,6 +29,9 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   que a estação recebe não mudam ([RDWS-322]).
 
 ### Adicionado
+- A fazenda ganha contorno e área, com as mesmas regras do campo, e os dois aceitam um contorno em
+  várias partes (`MultiPolygon` GeoJSON). Partes que se sobrepõem ou dividem uma borda dão `400`.
+  Migration V26 ([RDWS-334]).
 - `POST` e `PUT /fields` aceitam o contorno do campo em `geometry` (`Polygon` GeoJSON) e calculam a
   área dele. Sem contorno, o `PUT` passa a aceitar a área, que antes só entrava na criação
   ([RDWS-330]).
@@ -483,6 +486,7 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-323]: https://github.com/RDMSE/rdws_us/issues/323
 [RDWS-326]: https://github.com/RDMSE/rdws_us/issues/326
 [RDWS-327]: https://github.com/RDMSE/rdws_us/issues/327
+[RDWS-334]: https://github.com/RDMSE/rdws_us/issues/334
 [RDWS-332]: https://github.com/RDMSE/rdws_us/issues/332
 [RDWS-330]: https://github.com/RDMSE/rdws_us/issues/330
 [RDWS-283]: https://github.com/RDMSE/rdws_us/issues/283

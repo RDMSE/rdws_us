@@ -180,6 +180,8 @@ target_link_libraries(rdws_shared_senml PUBLIC
 )
 
 add_library(rdws_shared_geo
+    geo/area.cpp
+    geo/area.h
     geo/outline.cpp
     geo/outline.h
 )

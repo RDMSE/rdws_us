@@ -9,26 +9,6 @@ using rdws::types::OperationResult;
 using rdws::types::OperationStatus;
 using rdws::types::ServiceResult;
 
-namespace {
-
-constexpr auto kAreaWithOutline =
-    "Invalid field: area_ha is calculated from the outline (geometry) and can't be set with it";
-// What fields.area holds, as in the request schemas
-constexpr double kMaxArea = 99999999.0;
-
-} // namespace
-
-ServiceResult<std::string> FieldService::measure(const std::string& outline) {
-  auto [problem, area] = repo_.checkOutline(outline);
-  if (problem.empty() && std::stod(area) > kMaxArea) {
-    problem = "its area is too large";
-  }
-  if (!problem.empty()) {
-    return ServiceResult<std::string>::error("Invalid field: geometry: " + problem, 400);
-  }
-  return ServiceResult<std::string>::success(std::move(area));
-}
-
 rdws::farm::FarmValidation FieldService::resolveFarm(const std::string& farmPublicId) {
   auto validation = farmValidator_.resolve(farmPublicId);
   if (!validation.found) {
@@ -66,15 +46,9 @@ ServiceResult<std::string> FieldService::create(FieldCreate data) {
     return ServiceResult<std::string>::error(farm.errorMessage, farm.statusCode);
   }
   data.farmId = farm.id;
-  if (!data.outline.empty()) {
-    if (!data.area.empty()) {
-      return ServiceResult<std::string>::error(kAreaWithOutline, 400);
-    }
-    const auto area = measure(data.outline);
-    if (area.isError()) {
-      return ServiceResult<std::string>::error(area.getErrorMessage(), area.getStatusCode());
-    }
-    data.area = area.getData();
+  if (const auto problem = rdws::geo::areaFromOutline(repo_, data.outline, data.area);
+      !problem.empty()) {
+    return ServiceResult<std::string>::error(problem, 400);
   }
   const std::string id = repo_.create(data);
   if (id.empty()) {
@@ -84,25 +58,18 @@ ServiceResult<std::string> FieldService::create(FieldCreate data) {
 }
 
 OperationResult FieldService::update(const std::string& publicId, FieldUpdate data) {
-  const bool setsOutline = data.outline && *data.outline;
   if (data.area && !data.outline) {
     const auto field = repo_.findByPublicId(publicId);
     if (!field) {
       return OperationResult::error("Field not found", 404);
     }
     if (!field->geometry.empty()) {
-      return OperationResult::error(kAreaWithOutline, 400);
+      return OperationResult::error(rdws::geo::kAreaWithOutline, 400);
     }
   }
-  if (setsOutline) {
-    if (data.area) {
-      return OperationResult::error(kAreaWithOutline, 400);
-    }
-    const auto area = measure(**data.outline);
-    if (area.isError()) {
-      return OperationResult::error(area.getErrorMessage(), area.getStatusCode());
-    }
-    data.area = area.getData();
+  if (const auto problem = rdws::geo::areaFromOutline(repo_, data.outline, data.area);
+      !problem.empty()) {
+    return OperationResult::error(problem, 400);
   }
   if (!repo_.update(publicId, data)) {
     return OperationResult::error("Field not found", 404);

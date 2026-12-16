@@ -24,10 +24,14 @@ std::string FarmService::checkTimezone(const std::string& timezone) {
   return "Unknown timezone: " + timezone + " (use an IANA name, e.g. America/Sao_Paulo)";
 }
 
-rdws::types::ServiceResult<std::string> FarmService::create(const FarmCreate& data) {
+rdws::types::ServiceResult<std::string> FarmService::create(FarmCreate data) {
   using Result = rdws::types::ServiceResult<std::string>;
   if (const auto error = checkTimezone(data.timezone); !error.empty()) {
     return Result::error(error, 400);
+  }
+  if (const auto problem = rdws::geo::areaFromOutline(repo_, data.outline, data.area);
+      !problem.empty()) {
+    return Result::error(problem, 400);
   }
   const std::string id = repo_.create(data);
   if (id.empty()) {
@@ -37,11 +41,24 @@ rdws::types::ServiceResult<std::string> FarmService::create(const FarmCreate& da
 }
 
 rdws::types::OperationResult FarmService::update(const std::string& publicId,
-                                                const FarmUpdate& data) {
+                                                FarmUpdate data) {
   using rdws::types::OperationResult;
   using rdws::types::OperationStatus;
   if (const auto error = checkTimezone(data.timezone); !error.empty()) {
     return OperationResult::error(error, 400);
+  }
+  if (data.area && !data.outline) {
+    const auto farm = repo_.findByPublicId(publicId);
+    if (!farm) {
+      return OperationResult::error("Farm not found", 404);
+    }
+    if (!farm->geometry.empty()) {
+      return OperationResult::error(rdws::geo::kAreaWithOutline, 400);
+    }
+  }
+  if (const auto problem = rdws::geo::areaFromOutline(repo_, data.outline, data.area);
+      !problem.empty()) {
+    return OperationResult::error(problem, 400);
   }
   if (!repo_.update(publicId, data)) {
     return OperationResult::error("Farm not found", 404);

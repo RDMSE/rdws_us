@@ -30,6 +30,19 @@ const std::string FARM_CREATE_SCHEMA = R"({
             "timezone": {
                 "type": "string",
                 "minLength": 1
+            },
+            "area_ha": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 99999999
+            },
+            "geometry": {
+                "type": "object",
+                "required": ["type", "coordinates"],
+                "properties": {
+                    "type": { "type": "string", "enum": ["Polygon", "MultiPolygon"] },
+                    "coordinates": { "type": "array", "minItems": 1, "maxItems": 5000 }
+                }
             }
         },
         "required": ["name"]
@@ -57,6 +70,19 @@ const std::string FARM_UPDATE_SCHEMA = R"({
             "timezone": {
                 "type": "string",
                 "minLength": 1
+            },
+            "area_ha": {
+                "type": ["number", "null"],
+                "minimum": 0,
+                "maximum": 99999999
+            },
+            "geometry": {
+                "type": ["object", "null"],
+                "required": ["type", "coordinates"],
+                "properties": {
+                    "type": { "type": "string", "enum": ["Polygon", "MultiPolygon"] },
+                    "coordinates": { "type": "array", "minItems": 1, "maxItems": 5000 }
+                }
             }
         },
         "required": ["name"]

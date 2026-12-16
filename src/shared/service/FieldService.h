@@ -35,9 +35,6 @@ private:
   IFieldRepository& repo_;
   rdws::farm::IFarmValidator& farmValidator_;
 
-  // The outline's area in hectares, or why it's refused (400)
-  [[nodiscard]] rdws::types::ServiceResult<std::string> measure(const std::string& outline);
-
   // found + internal id, or the API error message and status
   [[nodiscard]] rdws::farm::FarmValidation resolveFarm(const std::string& farmPublicId);
 };

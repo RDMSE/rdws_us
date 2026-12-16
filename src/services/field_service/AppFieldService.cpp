@@ -231,25 +231,16 @@ private:
       return ResponseHelper::returnErrorDoc(kOldArea, 400);
     }
 
-    auto getArea = [&]() -> std::string {
-      const auto area = json::getNumber(req, "area_ha");
-      return area ? std::to_string(*area) : std::string{};
-    };
-
-    std::string outline;
-    if (const auto geometry = req.FindMember("geometry"); geometry != req.MemberEnd()) {
-      auto read = rdws::geo::outlineFromGeoJson(geometry->value);
-      if (!read.problem.empty()) {
-        return ResponseHelper::returnErrorDoc("Invalid field: geometry: " + read.problem, 400);
-      }
-      outline = std::move(read.wkt);
+    const auto input = rdws::geo::readCreate(req);
+    if (!input.problem.empty()) {
+      return ResponseHelper::returnErrorDoc(input.problem, 400);
     }
 
     const FieldCreate data {
       .farmPublicId = farmId,
       .name = name,
-      .area = getArea(),
-      .outline = outline,
+      .area = input.area,
+      .outline = input.outline,
       .updatedBy = json::getActorSubjectOrDefault(req)
     };
 
@@ -293,22 +284,12 @@ private:
         .name = name,
         .updatedBy = json::getActorSubjectOrDefault(req)
     };
-    // geometry and area_ha: absent = keep, null = clear
-    if (const auto geometry = req.FindMember("geometry"); geometry != req.MemberEnd()) {
-      if (geometry->value.IsNull()) {
-        data.outline.emplace(std::nullopt);
-      } else {
-        auto read = rdws::geo::outlineFromGeoJson(geometry->value);
-        if (!read.problem.empty()) {
-          return ResponseHelper::returnErrorDoc("Invalid field: geometry: " + read.problem, 400);
-        }
-        data.outline.emplace(std::move(read.wkt));
-      }
+    auto input = rdws::geo::readUpdate(req);
+    if (!input.problem.empty()) {
+      return ResponseHelper::returnErrorDoc(input.problem, 400);
     }
-    if (req.HasMember("area_ha")) {
-      const auto area = json::getNumber(req, "area_ha");
-      data.area.emplace(area ? std::optional(std::to_string(*area)) : std::nullopt);
-    }
+    data.outline = std::move(input.outline);
+    data.area = std::move(input.area);
     auto t = ctx.profiler.scoped("db.query");
     const auto result = svc.update(id, data);
     return result.isSuccess()
