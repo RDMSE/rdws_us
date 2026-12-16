@@ -44,6 +44,9 @@ using json::JsonObj;
 
 namespace {
 
+// The old name: refused, so that a client that still sends it doesn't lose the area silently
+constexpr auto kOldArea = "Invalid field: area is now area_ha, in hectares";
+
 rapidjson::Value fieldToJson(const Field& f, rapidjson::Document::AllocatorType& alloc) {
   JsonObj obj(alloc);
   obj.set("id", f.publicId)
@@ -51,7 +54,7 @@ rapidjson::Value fieldToJson(const Field& f, rapidjson::Document::AllocatorType&
     .set("name", f.name)
     .set("created_at", f.createdAt);
   if (!f.area.empty()) {
-    obj.set("area", f.area);
+    obj.set("area_ha", f.area);
   }
   if (!f.geometry.empty()) {
     obj.set("geometry", f.geometry);
@@ -224,8 +227,12 @@ private:
       return ResponseHelper::returnErrorDoc("Missing field: name", 400);
     }
 
+    if (req.HasMember("area")) {
+      return ResponseHelper::returnErrorDoc(kOldArea, 400);
+    }
+
     auto getArea = [&]() -> std::string {
-      const auto area = json::getNumber(req, "area");
+      const auto area = json::getNumber(req, "area_ha");
       return area ? std::to_string(*area) : std::string{};
     };
 
@@ -278,11 +285,15 @@ private:
       return ResponseHelper::returnErrorDoc("Missing field: name", 400);
     }
 
+    if (req.HasMember("area")) {
+      return ResponseHelper::returnErrorDoc(kOldArea, 400);
+    }
+
     FieldUpdate data{
         .name = name,
         .updatedBy = json::getActorSubjectOrDefault(req)
     };
-    // geometry and area: absent = keep, null = clear
+    // geometry and area_ha: absent = keep, null = clear
     if (const auto geometry = req.FindMember("geometry"); geometry != req.MemberEnd()) {
       if (geometry->value.IsNull()) {
         data.outline.emplace(std::nullopt);
@@ -294,8 +305,8 @@ private:
         data.outline.emplace(std::move(read.wkt));
       }
     }
-    if (req.HasMember("area")) {
-      const auto area = json::getNumber(req, "area");
+    if (req.HasMember("area_ha")) {
+      const auto area = json::getNumber(req, "area_ha");
       data.area.emplace(area ? std::optional(std::to_string(*area)) : std::nullopt);
     }
     auto t = ctx.profiler.scoped("db.query");

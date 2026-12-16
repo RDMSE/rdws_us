@@ -23,7 +23,7 @@ const std::string FIELD_CREATE_SCHEMA = R"({
                 "minLength": 1,
                 "maxLength": 255
             },
-            "area": {
+            "area_ha": {
                 "type": "number",
                 "minimum": 0,
                 "maximum": 99999999
@@ -65,7 +65,7 @@ const std::string FIELD_UPDATE_SCHEMA = R"({
                 "minLength": 1,
                 "maxLength": 255
             },
-            "area": {
+            "area_ha": {
                 "type": ["number", "null"],
                 "minimum": 0,
                 "maximum": 99999999

@@ -12,7 +12,7 @@ using rdws::types::ServiceResult;
 namespace {
 
 constexpr auto kAreaWithOutline =
-    "Invalid field: area is calculated from the outline (geometry) and can't be set with it";
+    "Invalid field: area_ha is calculated from the outline (geometry) and can't be set with it";
 // What fields.area holds, as in the request schemas
 constexpr double kMaxArea = 99999999.0;
 

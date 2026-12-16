@@ -19,16 +19,18 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
 
 ## [Não lançado]
 
-`apiVersion` 4.
+`apiVersion` 5.
 
 ### Alterado
+- **`apiVersion` 5.** A área do campo passa a se chamar `area_ha`, para dizer a unidade (hectares), nas
+  respostas e no corpo de `POST` e `PUT /fields`. O nome antigo, `area`, dá `400` ([RDWS-332]).
 - **`apiVersion` 4.** `GET` e `PATCH /devices/{id}/config` usam o UUID do sensor em
   `onboard[].sensor_id`, e não mais o número interno, que passa a dar `400`. O que está gravado e o
   que a estação recebe não mudam ([RDWS-322]).
 
 ### Adicionado
 - `POST` e `PUT /fields` aceitam o contorno do campo em `geometry` (`Polygon` GeoJSON) e calculam a
-  `area` dele. Sem contorno, o `PUT` passa a aceitar `area`, que antes só entrava na criação
+  área dele. Sem contorno, o `PUT` passa a aceitar a área, que antes só entrava na criação
   ([RDWS-330]).
 - `GET /sensors/{id}/readings` aceita `bucket` (`5m`, `15m`, `1h` ou `6h`) e devolve média, mínimo,
   máximo e contagem por período, sem as leituras fora da faixa. Um intervalo com mais de 10000
@@ -481,6 +483,7 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-323]: https://github.com/RDMSE/rdws_us/issues/323
 [RDWS-326]: https://github.com/RDMSE/rdws_us/issues/326
 [RDWS-327]: https://github.com/RDMSE/rdws_us/issues/327
+[RDWS-332]: https://github.com/RDMSE/rdws_us/issues/332
 [RDWS-330]: https://github.com/RDMSE/rdws_us/issues/330
 [RDWS-283]: https://github.com/RDMSE/rdws_us/issues/283
 [RDWS-290]: https://github.com/RDMSE/rdws_us/issues/290
