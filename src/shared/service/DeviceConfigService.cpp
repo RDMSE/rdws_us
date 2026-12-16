@@ -17,8 +17,6 @@
 
 namespace rdws::device_config {
 
-using rdws::types::OperationResult;
-using rdws::types::OperationStatus;
 namespace json = rdws::utils::json;
 
 namespace {
@@ -94,6 +92,18 @@ std::string toStoredFormat(const std::string& apiJson,
                                           &rdws::sensor::Sensor::publicId);
     id.SetUint64(std::stoull(sensor->id));
   });
+}
+
+ConfigUpdateResult notFound(const std::string& devicePublicId) {
+  return {.statusCode = 404,
+          .errorMessage = "Device config not found for device_id " + devicePublicId};
+}
+
+ConfigUpdateResult conflict(int expected, int current) {
+  return {.statusCode = 409,
+          .errorMessage = "The config changed meanwhile: version " + std::to_string(expected) +
+                          " was sent, the current one is " + std::to_string(current),
+          .version = current};
 }
 
 // sensors.type each onboard channel feeds
@@ -237,12 +247,15 @@ DeviceConfigService::findByDevicePublicId(const std::string& devicePublicId) {
   return config;
 }
 
-OperationResult DeviceConfigService::update(const std::string& devicePublicId,
-                                            const DeviceConfigUpdate& data) {
+ConfigUpdateResult DeviceConfigService::update(const std::string& devicePublicId,
+                                               const DeviceConfigUpdate& data) {
   const auto existing = repo_.findByDevicePublicId(devicePublicId);
   if (!existing) {
-    return OperationResult::error("Device config not found for device_id " + devicePublicId,
-                                  404);
+    return notFound(devicePublicId);
+  }
+  // Before the validation: a stale patch is a conflict, whatever else is wrong with it
+  if (data.expectedVersion && *data.expectedVersion != existing->version) {
+    return conflict(*data.expectedVersion, existing->version);
   }
 
   std::string mergedJson;
@@ -259,19 +272,24 @@ OperationResult DeviceConfigService::update(const std::string& devicePublicId,
       errors = checkTriggers(mergedJson);
     }
     if (!errors.empty()) {
-      return OperationResult::error("Invalid weather_station config: " + errors, 400);
+      return {.statusCode = 400, .errorMessage = "Invalid weather_station config: " + errors};
     }
     mergedJson = toStoredFormat(mergedJson, sensors);
   } else {
     mergedJson = json::mergePatch(existing->config, data.configJson);
   }
 
-  // execCommand only reflects failure in SQL/connection error — not in "0 rows affected" —
-  // that's why the existence check above ensures the correct 404.
-  if (!repo_.update(existing->deviceId, {mergedJson, data.updatedBy})) {
-    return OperationResult::error("Failed to update device config", 500);
+  const auto version =
+      repo_.update(existing->deviceId, {.configJson = mergedJson,
+                                        .updatedBy = data.updatedBy,
+                                        .expectedVersion = data.expectedVersion});
+  if (!version) {
+    // Changed, or deleted with its device, since it was read above
+    const auto current = repo_.findByDevicePublicId(devicePublicId);
+    return current && data.expectedVersion ? conflict(*data.expectedVersion, current->version)
+                                           : notFound(devicePublicId);
   }
-  return OperationResult::success(OperationStatus{.ok = true, .message = "Updated"});
+  return {.version = version};
 }
 
 } // namespace rdws::device_config

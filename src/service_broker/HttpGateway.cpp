@@ -49,6 +49,19 @@ std::optional<std::string> reservedBodyField(const rapidjson::Value& body) {
   return std::nullopt;
 }
 
+// What the client gets when a service answers with an error: its message and, when it sent one, its
+// `details` (e.g. the current version on a 409). Nothing else of the payload goes out.
+std::string serviceErrorBody(const servicegateway::PendingRequest& result, int statusCode) {
+  const std::string message =
+      result.errorMessage.empty() ? "Service returned an error" : result.errorMessage;
+  rapidjson::Document payload;
+  payload.Parse(result.responsePayload.c_str());
+  const bool hasDetails =
+      !payload.HasParseError() && payload.IsObject() && payload.HasMember("details");
+  return rdws::utils::ResponseHelper::returnError(message, statusCode,
+                                                  hasDetails ? &payload["details"] : nullptr);
+}
+
 std::string escapePrometheusLabel(const std::string& value) {
   std::string escaped;
   escaped.reserve(value.size());
@@ -376,10 +389,8 @@ void HttpGateway::registerRoutes() {
     }
 
     if (result.state == RequestState::FAILED) {
-      const auto msg =
-          result.errorMessage.empty() ? "Service returned an error" : result.errorMessage;
       const int code = result.statusCode > 0 ? result.statusCode : 500;
-      respond(code, ResponseHelper::returnError(msg, code));
+      respond(code, serviceErrorBody(result, code));
       return;
     }
 
@@ -873,10 +884,8 @@ void HttpGateway::registerRoutes() {
       return;
     }
     if (result.state == RequestState::FAILED) {
-      const auto msg =
-          result.errorMessage.empty() ? "Service returned an error" : result.errorMessage;
       const int code = result.statusCode > 0 ? result.statusCode : 500;
-      respond(code, ResponseHelper::returnError(msg, code));
+      respond(code, serviceErrorBody(result, code));
       return;
     }
     respond(200, result.responsePayload);

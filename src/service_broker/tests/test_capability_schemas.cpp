@@ -124,3 +124,14 @@ TEST(CapabilitySchemas, FarmLocationIsAWholePlaceOnTheMap) {
     }
   }
 }
+
+TEST(CapabilitySchemas, ConfigVersionIsOptionalAndAPositiveInteger) {
+  const auto withVersion = [](const std::string& version) {
+    return refused("device_config.update", R"({"config":{},"version":)" + version + "}");
+  };
+  EXPECT_EQ(refused("device_config.update", R"({"config":{}})"), "");
+  EXPECT_EQ(withVersion("38"), "");
+  for (const std::string version : {"0", "-1", "1.5", "\"38\"", "null", "2147483648"}) {
+    EXPECT_NE(withVersion(version).find("version"), std::string::npos) << version;
+  }
+}

@@ -260,15 +260,34 @@ private:
       return ResponseHelper::returnErrorDoc("Missing field: config", 400);
     }
 
-    const DeviceConfigUpdate data{
-        .configJson = configJson,
-        .updatedBy = json::getActorSubjectOrDefault(req)
-    };
+    // Optional. Present but not usable is an error, never a silent "no check"
+    std::optional<int> expectedVersion;
+    if (req.HasMember("version")) {
+      expectedVersion = json::getInt(req, "version");
+      if (!expectedVersion) {
+        return ResponseHelper::returnErrorDoc("Invalid field: version must be an integer", 400);
+      }
+    }
+
+    const DeviceConfigUpdate data{.configJson = configJson,
+                                  .updatedBy = json::getActorSubjectOrDefault(req),
+                                  .expectedVersion = expectedVersion};
     auto t = ctx.profiler.scoped("db.query");
-    const auto result = svc.update(deviceId, {data});
-    return result.isSuccess()
-               ? ResponseHelper::returnSuccessDoc()
-               : ResponseHelper::returnErrorDoc(result.getErrorMessage(), result.getStatusCode());
+    const auto result = svc.update(deviceId, data);
+    const auto versionObject = [&](auto& alloc) {
+      JsonObj obj(alloc);
+      obj.set("version", *result.version);
+      return obj.take();
+    };
+    if (result.isSuccess()) {
+      return ResponseHelper::returnDataDoc(versionObject);
+    }
+    if (!result.version) {
+      return ResponseHelper::returnErrorDoc(result.errorMessage, result.statusCode);
+    }
+    rapidjson::Document detailsDoc; // 409: the version the client should read again
+    const rapidjson::Value details = versionObject(detailsDoc.GetAllocator());
+    return ResponseHelper::returnErrorDoc(result.errorMessage, result.statusCode, &details);
   }
 };
 

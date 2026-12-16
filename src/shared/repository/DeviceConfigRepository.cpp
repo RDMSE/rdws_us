@@ -43,11 +43,22 @@ std::optional<DeviceConfig> DeviceConfigRepository::findByDeviceId(const std::st
   return findOne("device_id", deviceId);
 }
 
-bool DeviceConfigRepository::update(const std::string& deviceId, const DeviceConfigUpdate& data) {
+std::optional<int> DeviceConfigRepository::update(const std::string& deviceId,
+                                                  const DeviceConfigUpdate& data) {
   std::string query = "UPDATE device_configurations SET config=$1::jsonb, updated_at=now(), "
-                       "updated_by=$2 WHERE device_id=$3";
+                      "updated_by=$2 WHERE device_id=$3";
   std::vector<std::string> params = {data.configJson, data.updatedBy, deviceId};
-  return db_.execCommand(query, params);
+  if (data.expectedVersion) {
+    // In the same statement as the write, so nobody can change the config in between
+    query += " AND version=$4";
+    params.push_back(std::to_string(*data.expectedVersion));
+  }
+  query += " RETURNING version"; // the one the V12 trigger has just set
+  auto rs = db_.execQuery(query, params);
+  if (!rs->next()) {
+    return std::nullopt;
+  }
+  return rs->getInt("version");
 }
 
 } // namespace rdws::device_config

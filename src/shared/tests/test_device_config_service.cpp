@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 #include <rapidjson/document.h>
 
+#include <functional>
 #include <optional>
 #include <vector>
 #include <string>
@@ -30,9 +31,18 @@ public:
   std::optional<DeviceConfig> findByDeviceId(const std::string& /*deviceId*/) override {
     return stored;
   }
-  bool update(const std::string& /*deviceId*/, const DeviceConfigUpdate& data) override {
+  // Someone else's change, landing between the service's read and its write
+  std::function<void(FakeRepo&)> beforeWrite;
+  std::optional<int> update(const std::string& /*deviceId*/,
+                            const DeviceConfigUpdate& data) override {
+    if (beforeWrite) {
+      beforeWrite(*this);
+    }
+    if (!stored || (data.expectedVersion && *data.expectedVersion != stored->version)) {
+      return std::nullopt;
+    }
     written = data.configJson;
-    return true;
+    return stored->version + 1;
   }
 };
 
@@ -502,6 +512,78 @@ TEST(DeviceConfigSensorIds, OtherDevicesKeepTheirConfigUntouched) {
   EXPECT_EQ(svc.findByDevicePublicId(kStation12)->config, kFree);
   ASSERT_TRUE(svc.update(kStation12, {.configJson = kFree, .updatedBy = "t"}).isSuccess());
   expectSameJson(*repo.written, kFree);
+}
+
+// ─── Version check ───────────────────────────────────────────────────────────
+
+TEST(DeviceConfigVersion, MatchingOrAbsentVersionIsWritten) {
+  for (const std::optional<int> sent : {std::optional<int>{}, std::optional<int>{7}}) {
+    FakeRepo repo;
+    repo.stored = device("weather_station", false);
+    repo.stored->version = 7;
+    FakeSensorRepo sensors;
+    FakeDeclaredSource declared;
+    DeviceConfigService svc(repo, sensors, declared);
+
+    const auto result = svc.update(kStation12, {.configJson = R"({"agg_window_s":300})",
+                                                .updatedBy = "t",
+                                                .expectedVersion = sent});
+    ASSERT_TRUE(result.isSuccess()) << result.getErrorMessage();
+    EXPECT_EQ(result.version, 8);
+    EXPECT_TRUE(repo.written);
+  }
+}
+
+// Even an invalid patch is a conflict first: it was written against another config
+TEST(DeviceConfigVersion, StaleVersionIsAConflict) {
+  for (const std::string patch : {R"({"agg_window_s":300})", R"({"bogus":1})"}) {
+    FakeRepo repo;
+    repo.stored = device("weather_station", false);
+    repo.stored->version = 7;
+    FakeSensorRepo sensors;
+    FakeDeclaredSource declared;
+    DeviceConfigService svc(repo, sensors, declared);
+
+    const auto result =
+        svc.update(kStation12, {.configJson = patch, .updatedBy = "t", .expectedVersion = 6});
+    EXPECT_EQ(result.getStatusCode(), 409);
+    EXPECT_EQ(result.version, 7);
+    EXPECT_FALSE(repo.written);
+  }
+}
+
+TEST(DeviceConfigVersion, ChangeBetweenReadAndWriteIsAConflict) {
+  FakeRepo repo;
+  repo.stored = device("weather_station", false);
+  repo.stored->version = 7;
+  repo.beforeWrite = [](FakeRepo& r) { r.stored->version = 8; };
+  FakeSensorRepo sensors;
+  FakeDeclaredSource declared;
+  DeviceConfigService svc(repo, sensors, declared);
+
+  const auto result = svc.update(
+      kStation12,
+      {.configJson = R"({"agg_window_s":300})", .updatedBy = "t", .expectedVersion = 7});
+  EXPECT_EQ(result.getStatusCode(), 409);
+  EXPECT_EQ(result.version, 8);
+  EXPECT_FALSE(repo.written);
+}
+
+TEST(DeviceConfigVersion, DeviceDeletedBeforeTheWriteIs404) {
+  for (const std::optional<int> sent : {std::optional<int>{}, std::optional<int>{1}}) {
+    FakeRepo repo;
+    repo.stored = device("weather_station", false);
+    repo.beforeWrite = [](FakeRepo& r) { r.stored.reset(); };
+    FakeSensorRepo sensors;
+    FakeDeclaredSource declared;
+    DeviceConfigService svc(repo, sensors, declared);
+
+    const auto result = svc.update(kStation12, {.configJson = R"({"agg_window_s":300})",
+                                                .updatedBy = "t",
+                                                .expectedVersion = sent});
+    EXPECT_EQ(result.getStatusCode(), 404);
+    EXPECT_FALSE(result.version);
+  }
 }
 
 // ─── Config status (GET /devices/{id}/config/status) ─────────────────────────

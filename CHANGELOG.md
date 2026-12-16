@@ -27,6 +27,11 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   que a estação recebe não mudam ([RDWS-322]).
 
 ### Adicionado
+- `PATCH /devices/{id}/config` aceita a `version` que o cliente leu: se a config mudou desde então,
+  responde `409` com a versão atual e não grava nada. Sem ela, funciona como antes. O sucesso passa
+  a devolver a versão em `data.version` ([RDWS-323]).
+- O gateway repassa o campo `details` dos erros dos serviços, que antes se perdia: no `409` acima,
+  `details.version` é a versão atual ([RDWS-323]).
 - Devices ganham um `name` opcional, de até 100 caracteres, que pode repetir: aceito em `POST` e
   `PUT /devices` (no `PUT`, omitir mantém e `null` apaga) e devolvido nos `GET`. O Farm Overview e os
   alertas de frota mostram "Nome #12", ou o tipo quando não há nome. Migration V25 ([RDWS-316]).
@@ -465,6 +470,7 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-318]: https://github.com/RDMSE/rdws_us/issues/318
 [RDWS-320]: https://github.com/RDMSE/rdws_us/issues/320
 [RDWS-322]: https://github.com/RDMSE/rdws_us/issues/322
+[RDWS-323]: https://github.com/RDMSE/rdws_us/issues/323
 [RDWS-283]: https://github.com/RDMSE/rdws_us/issues/283
 [RDWS-290]: https://github.com/RDMSE/rdws_us/issues/290
 [RDWS-273]: https://github.com/RDMSE/rdws_us/issues/273

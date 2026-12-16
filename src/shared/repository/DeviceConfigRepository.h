@@ -26,6 +26,7 @@ struct DeviceConfig {
 struct DeviceConfigUpdate {
   std::string configJson; // serialized JSON
   std::string updatedBy;
+  std::optional<int> expectedVersion; // only write over this version; nullopt = over any
 };
 
 // device_config is 1:1 with device — the row is created by a trigger in Postgres alongside the
@@ -40,9 +41,10 @@ public:
   findByDevicePublicId(const std::string& devicePublicId) = 0;
   // By the internal device id: SensorSimulatorService, which reads the table directly
   [[nodiscard]] virtual std::optional<DeviceConfig> findByDeviceId(const std::string& deviceId) = 0;
-  // By the internal device id, taken from the row found above
-  [[nodiscard]] virtual bool update(const std::string& deviceId,
-                                    const DeviceConfigUpdate& data) = 0;
+  // By the internal device id, taken from the row found above. Returns the version after the
+  // write, or nullopt when nothing was written: the row is gone, or isn't at expectedVersion.
+  [[nodiscard]] virtual std::optional<int> update(const std::string& deviceId,
+                                                  const DeviceConfigUpdate& data) = 0;
 };
 
 class DeviceConfigRepository : public IDeviceConfigRepository {
@@ -52,7 +54,8 @@ public:
   [[nodiscard]] std::optional<DeviceConfig>
   findByDevicePublicId(const std::string& devicePublicId) override;
   [[nodiscard]] std::optional<DeviceConfig> findByDeviceId(const std::string& deviceId) override;
-  [[nodiscard]] bool update(const std::string& deviceId, const DeviceConfigUpdate& data) override;
+  [[nodiscard]] std::optional<int> update(const std::string& deviceId,
+                                          const DeviceConfigUpdate& data) override;
 
 private:
   rdws::database::IDatabase& db_;

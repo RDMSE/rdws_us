@@ -18,6 +18,18 @@ struct ConfigStatus {
   std::string state;           // configState()
 };
 
+// What a PATCH did. `version` is the config's current one: the new one on success, the one that
+// got in the way on a 409, and empty on any other error.
+struct ConfigUpdateResult {
+  int statusCode = 200;
+  std::string errorMessage;
+  std::optional<int> version;
+
+  [[nodiscard]] bool isSuccess() const { return statusCode == 200; }
+  [[nodiscard]] int getStatusCode() const { return statusCode; }
+  [[nodiscard]] const std::string& getErrorMessage() const { return errorMessage; }
+};
+
 // "applied" (declared == version), "rejected" (the latest snapshot refuses this very version),
 // "pending" (not picked up yet) or "unknown" (never declared: simulator, old firmware).
 // A cfg_rej of an older version doesn't make the current one rejected.
@@ -42,9 +54,10 @@ public:
   // 404 when the device has no config, i.e. doesn't exist (the config is 1:1, V3); the
   // declared-config lookup's own failure (gateway down, timeout) passes through as is.
   [[nodiscard]] rdws::types::ServiceResult<ConfigStatus> status(const std::string& devicePublicId);
-  // data.configJson is a merge patch in the API's format
-  [[nodiscard]] rdws::types::OperationResult update(const std::string& devicePublicId,
-                                                    const DeviceConfigUpdate& data);
+  // data.configJson is a merge patch in the API's format. With data.expectedVersion, 409 when the
+  // config is at another version, and nothing is written.
+  [[nodiscard]] ConfigUpdateResult update(const std::string& devicePublicId,
+                                          const DeviceConfigUpdate& data);
 
 private:
   IDeviceConfigRepository& repo_;
