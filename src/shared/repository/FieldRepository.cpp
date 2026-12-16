@@ -3,6 +3,8 @@
 
 #include "FieldRepository.h"
 
+#include "outline_sql.h"
+
 namespace rdws::field {
 
 static constexpr auto kSelectCols =
@@ -58,20 +60,8 @@ std::optional<Field> FieldRepository::findByPublicId(const std::string& publicId
   return findOne("public_id", publicId);
 }
 
-OutlineCheck FieldRepository::checkOutline(const std::string& wkt) {
-  // An area only for a valid polygon: ST_Area of one that crosses itself means nothing
-  auto rs = db_.execQuery(
-      "SELECT ST_IsValid(g) AS valid, ST_IsValidReason(g) AS reason, "
-      "CASE WHEN ST_IsValid(g) THEN round((ST_Area(g::geography) / 10000)::numeric, 4)::text "
-      "END AS area FROM (SELECT ST_GeomFromText($1, 4326) AS g) AS outline",
-      {wkt});
-  if (!rs->next()) {
-    return {.problem = "it couldn't be checked", .area = {}};
-  }
-  if (!rs->getBool("valid")) {
-    return {.problem = rs->getString("reason"), .area = {}};
-  }
-  return {.problem = {}, .area = rs->getString("area")};
+rdws::geo::OutlineCheck FieldRepository::checkOutline(const std::string& wkt) {
+  return rdws::geo::checkOutline(db_, wkt);
 }
 
 std::string FieldRepository::create(const FieldCreate& data) {
@@ -100,22 +90,7 @@ std::string FieldRepository::create(const FieldCreate& data) {
 bool FieldRepository::update(const std::string& publicId, const FieldUpdate& data) {
   std::vector<std::string> params = {data.name, data.updatedBy};
   std::string query = "UPDATE fields SET name=$1, updated_at=now(), updated_by=$2";
-  if (data.outline) {
-    if (*data.outline) {
-      params.push_back(**data.outline);
-      query += ", geometry=ST_GeomFromText($" + std::to_string(params.size()) + ", 4326)";
-    } else {
-      query += ", geometry=NULL";
-    }
-  }
-  if (data.area) {
-    if (*data.area) {
-      params.push_back(**data.area);
-      query += ", area=$" + std::to_string(params.size());
-    } else {
-      query += ", area=NULL";
-    }
-  }
+  rdws::geo::appendChanges(query, params, data.outline, data.area);
   params.push_back(publicId);
   query += " WHERE public_id=$" + std::to_string(params.size()) + " RETURNING id";
   // execCommand can't tell "no such field" from success; RETURNING can

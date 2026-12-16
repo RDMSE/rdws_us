@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../database/idatabase.h"
+#include "../geo/area.h"
 
 #include <optional>
 #include <string>
@@ -16,6 +17,8 @@ struct Farm {
   std::string publicId; // UUID: the id the API exposes and receives
   std::string name;
   std::string location; // WKT or empty
+  std::string area;     // hectares, or empty
+  std::string geometry; // the outline, WKT or empty
   std::string timezone; // IANA name (V17), local day of the derived indices
   std::string createdAt;
   std::string updatedAt;
@@ -26,6 +29,8 @@ struct FarmCreate {
   std::string name;
   std::string locationWkt; // empty = no geometry
   std::string timezone;    // empty = the column default (America/Sao_Paulo)
+  std::string area;        // empty = no area
+  std::string outline;     // WKT; empty = none
   std::string updatedBy;
 };
 
@@ -34,12 +39,12 @@ struct FarmUpdate {
   std::string locationWkt;
   std::string timezone; // empty = keep the current one
   std::string updatedBy;
+  rdws::geo::Change outline; // WKT
+  rdws::geo::Change area;
 };
 
-class IFarmRepository {
+class IFarmRepository : public rdws::geo::IOutlineChecker {
 public:
-  virtual ~IFarmRepository() = default;
-
   [[nodiscard]] virtual std::vector<Farm> findAll() = 0;
   // By the internal id: only for other services (farm.ref), never from an API path
   [[nodiscard]] virtual std::optional<Farm> findById(const std::string& id) = 0;
@@ -60,6 +65,7 @@ public:
   [[nodiscard]] std::vector<Farm> findAll() override;
   [[nodiscard]] std::optional<Farm> findById(const std::string& id) override;
   [[nodiscard]] std::optional<Farm> findByPublicId(const std::string& publicId) override;
+  [[nodiscard]] rdws::geo::OutlineCheck checkOutline(const std::string& wkt) override;
   [[nodiscard]] std::string create(const FarmCreate& data) override;
   [[nodiscard]] bool update(const std::string& publicId, const FarmUpdate& data) override;
   [[nodiscard]] bool remove(const std::string& publicId) override;

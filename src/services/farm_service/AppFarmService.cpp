@@ -9,6 +9,7 @@
 
 #include "../../shared/broker/ServiceClient.h"
 #include "../../shared/database/postgresql_database.h"
+#include "../../shared/geo/outline.h"
 #include "../../shared/repository/FarmRepository.h"
 #include "../../shared/service/FarmService.h"
 #include "../../shared/utils/delete_handler.h"
@@ -64,6 +65,12 @@ rapidjson::Value farmToJson(const Farm& f, rapidjson::Document::AllocatorType& a
     .set("location", f.location)
     .set("timezone", f.timezone)
     .set("created_at", f.createdAt);
+  if (!f.area.empty()) {
+    obj.set("area_ha", f.area);
+  }
+  if (!f.geometry.empty()) {
+    obj.set("geometry", f.geometry);
+  }
   if (!f.updatedAt.empty()) {
     obj.set("updated_at", f.updatedAt);
   }
@@ -212,10 +219,17 @@ private:
       return ResponseHelper::returnErrorDoc("Missing field: name", 400);
     }
 
+    auto input = rdws::geo::readCreate(req);
+    if (!input.problem.empty()) {
+      return ResponseHelper::returnErrorDoc(input.problem, 400);
+    }
+
     const FarmCreate data{
         .name = name,
         .locationWkt = parseLocationWkt(req),
         .timezone = json::getString(req, "timezone").value_or(std::string{}),
+        .area = std::move(input.area),
+        .outline = std::move(input.outline),
         .updatedBy = json::getActorSubjectOrDefault(req)
     };
 
@@ -251,11 +265,18 @@ private:
       return ResponseHelper::returnErrorDoc("Missing field: name", 400);
     }
 
+    auto input = rdws::geo::readUpdate(req);
+    if (!input.problem.empty()) {
+      return ResponseHelper::returnErrorDoc(input.problem, 400);
+    }
+
     const FarmUpdate data{
         .name = name,
         .locationWkt = parseLocationWkt(req),
         .timezone = json::getString(req, "timezone").value_or(std::string{}),
-        .updatedBy = json::getActorSubjectOrDefault(req)
+        .updatedBy = json::getActorSubjectOrDefault(req),
+        .outline = std::move(input.outline),
+        .area = std::move(input.area)
     };
 
     auto t = ctx.profiler.scoped("db.query");

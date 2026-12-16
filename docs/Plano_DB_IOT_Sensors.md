@@ -10,6 +10,8 @@ Este arquivo descreve o modelo de dados para o sistema de análise de sensores I
     - id : BIGINT (PK, auto-increment)
     - name : VARCHAR(255) NOT NULL
     - location : POINT (PostGIS)
+    - area : NUMERIC(12, 4) (em hectares, V26)
+    - geometry : POLYGON ou MULTIPOLYGON (PostGIS) — o contorno, em uma ou mais partes (V26)
     - created_at : TIMESTAMPTZ NOT NULL DEFAULT now()
     - updated_at : TIMESTAMPTZ
     - updated_by : VARCHAR(255)
@@ -19,7 +21,7 @@ Este arquivo descreve o modelo de dados para o sistema de análise de sensores I
     - farm_id : BIGINT (FK → farms.id) NOT NULL
     - name : VARCHAR(255) NOT NULL
     - area : NUMERIC(12, 4) (em hectares)
-    - geometry : POLYGON (PostGIS)
+    - geometry : POLYGON ou MULTIPOLYGON (PostGIS) — o contorno, em uma ou mais partes (V26)
     - created_at : TIMESTAMPTZ NOT NULL DEFAULT now()
     - updated_at : TIMESTAMPTZ
     - updated_by : VARCHAR(255)

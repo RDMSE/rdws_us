@@ -15,11 +15,13 @@ public:
   // By the internal id, for other services (farm.ref)
   [[nodiscard]] std::optional<Farm> findById(const std::string& id);
   [[nodiscard]] std::optional<Farm> findByPublicId(const std::string& publicId);
-  // 400 for a timezone PostgreSQL doesn't know; the new public id otherwise.
-  [[nodiscard]] rdws::types::ServiceResult<std::string> create(const FarmCreate& data);
-  // 404 when no farm has that public id
+  // The new public id. 400 for a timezone PostgreSQL doesn't know, for an outline PostGIS
+  // refuses, or for an outline and an area: with an outline, the area comes from it.
+  [[nodiscard]] rdws::types::ServiceResult<std::string> create(FarmCreate data);
+  // 404 when no farm has that public id. The outline as in create; an area is refused (400) for
+  // a farm that has an outline, unless the same change removes it.
   [[nodiscard]] rdws::types::OperationResult update(const std::string& publicId,
-                                                    const FarmUpdate& data);
+                                                    FarmUpdate data);
   // false = no farm with that public id
   [[nodiscard]] bool remove(const std::string& publicId);
 

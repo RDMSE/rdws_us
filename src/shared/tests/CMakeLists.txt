@@ -277,6 +277,7 @@ target_include_directories(shared_farm_service_tests PRIVATE
 target_link_libraries(shared_farm_service_tests PRIVATE
     rdws_shared_types
     rdws_shared_database
+    rdws_shared_geo
     gtest_main
     gtest
 )
@@ -302,6 +303,7 @@ target_include_directories(shared_field_service_tests PRIVATE
 target_link_libraries(shared_field_service_tests PRIVATE
     rdws_shared_types
     rdws_shared_database
+    rdws_shared_geo
     gtest_main
     gtest
 )

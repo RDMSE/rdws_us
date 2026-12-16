@@ -16,7 +16,7 @@ using rdws::field::FieldCreate;
 using rdws::field::FieldService;
 using rdws::field::FieldUpdate;
 using rdws::field::IFieldRepository;
-using rdws::field::OutlineCheck;
+using rdws::geo::OutlineCheck;
 
 namespace {
 
