@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <rapidjson/document.h>
 #include <string>
@@ -45,13 +46,18 @@ struct AuthConfig {
 
 // ─── Framework-agnostic request view ─────────────────────────────────────────
 
+/// Orders header names without regard to case, as HTTP compares them (RFC 9110 §5.1): some
+/// clients and proxies send "authorization".
+struct HeaderNameLess {
+  [[nodiscard]] bool operator()(const std::string& a, const std::string& b) const;
+};
+
 /// Minimal view of an incoming HTTP request, decoupled from any HTTP framework.
 /// Build one from an httplib::Request in HttpGateway before calling authenticate().
 struct AuthHttpRequest {
   std::string path;
-  /// Header map (case-sensitive key as received).  Typically lower-case
-  /// after normalisation, but callers should ensure consistent casing.
-  std::unordered_multimap<std::string, std::string> headers;
+  /// Names as received, found in any case.
+  std::multimap<std::string, std::string, HeaderNameLess> headers;
 
   [[nodiscard]] bool hasHeader(const std::string& name) const;
   [[nodiscard]] std::string getHeader(const std::string& name) const; ///< First value or "".

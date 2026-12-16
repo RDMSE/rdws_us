@@ -67,6 +67,8 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   `auth_service` e zera com um login correto ([RDWS-308]).
 
 ### Corrigido
+- O gateway aceita os nomes dos cabeçalhos HTTP em qualquer caixa: `authorization` em minúsculas, como
+  alguns clientes e proxies mandam, dava `401` com um token válido ([RDWS-326]).
 - Números inteiros em `area` (`POST /fields`) e em `location` (`POST` e `PUT /farms`) eram descartados
   sem erro: `"area": 12` respondia com sucesso e gravava o campo sem área. Valores que não cabem no banco dão
   `400` com o campo, em vez de `500`: nome de fazenda e de campo acima de 255 caracteres, unidade de
@@ -474,6 +476,7 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-320]: https://github.com/RDMSE/rdws_us/issues/320
 [RDWS-322]: https://github.com/RDMSE/rdws_us/issues/322
 [RDWS-323]: https://github.com/RDMSE/rdws_us/issues/323
+[RDWS-326]: https://github.com/RDMSE/rdws_us/issues/326
 [RDWS-327]: https://github.com/RDMSE/rdws_us/issues/327
 [RDWS-283]: https://github.com/RDMSE/rdws_us/issues/283
 [RDWS-290]: https://github.com/RDMSE/rdws_us/issues/290
