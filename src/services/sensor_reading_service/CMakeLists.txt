@@ -8,6 +8,7 @@ target_link_libraries(sensor_reading_service PRIVATE
     rdws_broker_client
     rdws_shared_config
     rdws_shared_database
+    rdws_shared_senml
 )
 
 target_include_directories(sensor_reading_service PRIVATE

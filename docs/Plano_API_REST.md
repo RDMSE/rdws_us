@@ -169,6 +169,17 @@ Lista de leituras (RDWS-259):
   `0`, `-1`, `10001`, `+5`) recebe `400`.
 - Não há paginação: para ir mais para trás, um `to` anterior à leitura mais antiga recebida.
 
+Leituras agregadas (RDWS-327), para gráficos de intervalos longos: `?from=...&to=...&bucket=1h`.
+
+- `bucket`: `5m`, `15m`, `1h` ou `6h`, contados em UTC a partir da meia-noite. Cada item traz `start`
+  (início do período), `avg`, `min`, `max` e `count`, do mais novo para o mais antigo.
+- `from` e `to` são obrigatórios, em UTC (`2026-12-01T00:00:00Z`), e cada um inclui o próprio instante.
+  O primeiro e o último período só contam as leituras dentro do intervalo.
+- Leituras fora da faixa plausível (flag `0x4000`) ficam de fora. Um período sem leitura válida não
+  aparece na resposta.
+- A resposta é sempre completa: um intervalo com mais de 10000 períodos recebe `400`. `limit` junto
+  com `bucket` também.
+
 ---
 
 ## Roteamento no EventRouter

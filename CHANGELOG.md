@@ -27,6 +27,9 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   que a estação recebe não mudam ([RDWS-322]).
 
 ### Adicionado
+- `GET /sensors/{id}/readings` aceita `bucket` (`5m`, `15m`, `1h` ou `6h`) e devolve média, mínimo,
+  máximo e contagem por período, sem as leituras fora da faixa. Um intervalo com mais de 10000
+  períodos recebe `400`, em vez de uma resposta cortada ([RDWS-327]).
 - `PATCH /devices/{id}/config` aceita a `version` que o cliente leu: se a config mudou desde então,
   responde `409` com a versão atual e não grava nada. Sem ela, funciona como antes. O sucesso passa
   a devolver a versão em `data.version` ([RDWS-323]).
@@ -471,6 +474,7 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-320]: https://github.com/RDMSE/rdws_us/issues/320
 [RDWS-322]: https://github.com/RDMSE/rdws_us/issues/322
 [RDWS-323]: https://github.com/RDMSE/rdws_us/issues/323
+[RDWS-327]: https://github.com/RDMSE/rdws_us/issues/327
 [RDWS-283]: https://github.com/RDMSE/rdws_us/issues/283
 [RDWS-290]: https://github.com/RDMSE/rdws_us/issues/290
 [RDWS-273]: https://github.com/RDMSE/rdws_us/issues/273

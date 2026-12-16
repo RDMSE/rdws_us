@@ -337,6 +337,7 @@ target_include_directories(shared_sensor_reading_service_tests PRIVATE
 target_link_libraries(shared_sensor_reading_service_tests PRIVATE
     rdws_shared_types
     rdws_shared_database
+    rdws_shared_senml
     gtest_main
     gtest
 )

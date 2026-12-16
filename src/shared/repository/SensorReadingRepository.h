@@ -19,6 +19,16 @@ struct SensorReading {
   std::string createdAt;
 };
 
+// The valid readings of one time bucket. avg/min/max keep the column's six decimals, as text,
+// like SensorReading::value
+struct ReadingBucket {
+  std::string start;
+  std::string avg;
+  std::string min;
+  std::string max;
+  int count = 0;
+};
+
 class ISensorReadingRepository {
 public:
   virtual ~ISensorReadingRepository() = default;
@@ -29,6 +39,13 @@ public:
                                                                   const std::string& from,
                                                                   const std::string& to,
                                                                   int limit) = 0;
+
+  // The same range (both bounds given, both inclusive) aggregated in buckets of `bucketSeconds`
+  // counted from 1970-01-01T00:00Z, newest first. Readings flagged out of range are left out,
+  // and a bucket with no other reading isn't returned.
+  [[nodiscard]] virtual std::vector<ReadingBucket>
+  aggregateBySensorId(const std::string& sensorId, const std::string& from, const std::string& to,
+                      int bucketSeconds) = 0;
 
   // A reading only under its own sensor (both internal ids): a reading id is sequential, so
   // looking it up by id alone would let any sensor's path reach any reading
@@ -52,6 +69,11 @@ public:
                                                           const std::string& from,
                                                           const std::string& to,
                                                           int limit) override;
+
+  [[nodiscard]] std::vector<ReadingBucket> aggregateBySensorId(const std::string& sensorId,
+                                                               const std::string& from,
+                                                               const std::string& to,
+                                                               int bucketSeconds) override;
 
   [[nodiscard]] std::optional<SensorReading> findInSensor(const std::string& sensorId,
                                                           const std::string& id) override;
