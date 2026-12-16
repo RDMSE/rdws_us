@@ -14,7 +14,7 @@ sem schema registrado (leituras, deletes) não é validada aqui.
 | `field_schemas.h` | `field.create`, `field.update` |
 | `device_schemas.h` | `device.create`, `device.update` |
 | `sensor_schemas.h` | `sensor.create`, `sensor.update` |
-| `device_config_schemas.h` | `device_config.update` (só a forma do envelope `{"config": {...}}`) |
+| `device_config_schemas.h` | `device_config.update` (só a forma do envelope `{"config": {...}, "version": N}`) |
 
 O conteúdo da config de uma `weather_station` (chaves, faixas, `onboard[]`, `triggers[]`) é
 validado depois, no `DeviceConfigService`, sobre a config **já mesclada**, com o schema estrito

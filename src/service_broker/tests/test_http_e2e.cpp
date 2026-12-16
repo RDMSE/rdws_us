@@ -399,6 +399,35 @@ TEST_F(HttpE2ETest, SchemaValidation_DeviceConfigMissingConfig_Returns400) {
   EXPECT_EQ(errorValue.value(), "Validation failed");
 }
 
+// ── A service's error reaches the client with its `details`, and nothing else ─
+
+TEST_F(HttpE2ETest, ServiceError_KeepsTheDetails) {
+  ASSERT_TRUE(startStack(19347, "/tmp/rdws_e2e_details.sock"));
+
+  startMockService(makeIdentity("e2e_conflict", {"thing.update"}),
+                   "unix:///tmp/rdws_e2e_details.sock",
+                   [](const rapidjson::Document&) -> rapidjson::Document {
+                     rapidjson::Document resp;
+                     resp.Parse(R"({"success":false,"statusCode":409,"error":"changed",)"
+                                R"("details":{"version":8},"internal":"not for clients"})");
+                     return resp;
+                   });
+  ASSERT_TRUE(waitForRegistration(*gw));
+  ASSERT_TRUE(waitForHttp(19347));
+  expose("thing.update");
+
+  const auto res = httpPost("/invoke/thing.update", "{}");
+  ASSERT_TRUE(res);
+  EXPECT_EQ(res->status, 409);
+  const rapidjson::Document doc = parseBody(res->body);
+  ASSERT_FALSE(doc.HasParseError());
+  EXPECT_EQ(json::getString(doc, "error"), "changed");
+  const auto* details = json::getObject(doc, "details");
+  ASSERT_NE(details, nullptr);
+  EXPECT_EQ(json::getInt(*details, "version"), 8);
+  EXPECT_FALSE(doc.HasMember("internal"));
+}
+
 // ── Scenario 9: Valid payload for a schema-validated capability still reaches
 //    the backend service (regression — validation isn't over-strict) ──────────
 

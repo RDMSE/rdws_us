@@ -128,6 +128,10 @@ apareceu num log de debug em 2026-10-02 e ficou sem rotação por falta dessa ro
   inteira. Para `weather_station` real, a config mesclada é validada contra um JSON Schema
   estrito, os `onboard[].sensor_id` precisam ser sensores do device do tipo do canal, e as
   regras de `triggers[]` são conferidas contra o resto da config (RDWS-172). Erro → `400`.
+- O corpo do `PATCH` aceita uma `version` opcional, a que o cliente leu antes de editar (RDWS-323).
+  Se a config já está em outra, a resposta é `409`, com a atual em `details.version`, e nada é
+  gravado; a versão é conferida no mesmo `UPDATE` que grava. Sem `version`, vale a última
+  gravação. O sucesso devolve `data.version`, que só sobe se a config mudou.
 - `onboard[].sensor_id` é o UUID do sensor nos dois sentidos (RDWS-322, `apiVersion` 4), e o que o
   `GET` devolve pode ser mandado de volta no `PATCH` sem mudar a config nem a `version`. O banco e
   a estação continuam com o número do protocolo: o `device_config_service` traduz na borda, e o
