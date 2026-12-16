@@ -8,6 +8,7 @@ target_link_libraries(field_service PRIVATE
     rdws_broker_client
     rdws_shared_config
     rdws_shared_database
+    rdws_shared_geo
 )
 
 target_include_directories(field_service PRIVATE

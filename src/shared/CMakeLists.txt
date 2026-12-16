@@ -179,6 +179,19 @@ target_link_libraries(rdws_shared_senml PUBLIC
     rdws_shared_json_utils
 )
 
+add_library(rdws_shared_geo
+    geo/outline.cpp
+    geo/outline.h
+)
+
+target_include_directories(rdws_shared_geo PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
+target_link_libraries(rdws_shared_geo PUBLIC
+    rapidjson_wrapper
+)
+
 add_library(rdws_shared_amqp
     amqp/amqp_client.cpp
     amqp/amqp_client.h

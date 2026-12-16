@@ -282,6 +282,16 @@ target_link_libraries(shared_farm_service_tests PRIVATE
 )
 gtest_discover_tests(shared_farm_service_tests)
 
+add_executable(shared_outline_tests
+    test_outline.cpp
+)
+target_link_libraries(shared_outline_tests PRIVATE
+    rdws_shared_geo
+    gtest_main
+    gtest
+)
+gtest_discover_tests(shared_outline_tests)
+
 add_executable(shared_field_service_tests
     test_field_service.cpp
     ${CMAKE_SOURCE_DIR}/src/shared/service/FieldService.cpp
