@@ -10,6 +10,8 @@
 
 #include <rapidjson/document.h>
 
+#include <algorithm>
+#include <cctype>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -21,13 +23,15 @@ namespace json = rdws::utils::json;
 
 namespace {
 
-// "" when valid. Only real weather stations have a schema: simulated devices carry the
+// Only real weather stations have a known config shape: simulated devices carry the
 // SensorSimulatorService's own keys (sampling_interval_s, ...), and other types have no
-// firmware depending on a shape yet.
-std::string validateConfig(const DeviceConfig& device, const std::string& mergedJson) {
-  if (device.deviceType != "weather_station" || device.isSimulated) {
-    return {};
-  }
+// firmware depending on a shape yet. Theirs is stored and returned untouched.
+bool hasStationConfig(const DeviceConfig& device) {
+  return device.deviceType == "weather_station" && !device.isSimulated;
+}
+
+// "" when valid
+std::string validateConfig(const std::string& mergedJson) {
   static const auto validator = rdws::utils::validator::SchemaValidator::fromString(
       "weather_station config", WEATHER_STATION_CONFIG_SCHEMA);
   std::string errors;
@@ -35,6 +39,61 @@ std::string validateConfig(const DeviceConfig& device, const std::string& merged
     errors += (errors.empty() ? "" : "; ") + e.field + ": " + e.message;
   }
   return errors;
+}
+
+// Postgres writes UUIDs in lower case; a client may send them in upper case
+std::string lowerCase(std::string text) {
+  std::ranges::transform(text, text.begin(),
+                         [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  return text;
+}
+
+// Calls translate(value, allocator) on each onboard[].sensor_id. Anything that isn't shaped like
+// an onboard[] entry is left for the schema to refuse.
+template <typename Translate>
+std::string rewriteSensorIds(const std::string& configJson, Translate translate) {
+  rapidjson::Document doc;
+  if (doc.Parse(configJson.c_str()).HasParseError() || !doc.IsObject()) {
+    return configJson;
+  }
+  const auto onboard = doc.FindMember("onboard");
+  if (onboard == doc.MemberEnd() || !onboard->value.IsArray()) {
+    return configJson;
+  }
+  for (auto& entry : onboard->value.GetArray()) {
+    if (!entry.IsObject()) {
+      continue;
+    }
+    if (const auto id = entry.FindMember("sensor_id"); id != entry.MemberEnd()) {
+      translate(id->value, doc.GetAllocator());
+    }
+  }
+  return json::docToString(doc);
+}
+
+// Stored -> API. null for a sensor that is gone: the API never shows the internal number, and the
+// null is refused if sent back, so the channel has to be pointed at another sensor.
+std::string toApiFormat(const std::string& storedJson,
+                        const std::vector<rdws::sensor::Sensor>& sensors) {
+  return rewriteSensorIds(storedJson, [&](rapidjson::Value& id, auto& alloc) {
+    const std::string internalId = id.IsUint64() ? std::to_string(id.GetUint64()) : "";
+    const auto sensor = std::ranges::find(sensors, internalId, &rdws::sensor::Sensor::id);
+    if (sensor == sensors.end()) {
+      id.SetNull();
+    } else {
+      id.SetString(sensor->publicId.c_str(), alloc);
+    }
+  });
+}
+
+// API -> stored. Runs after checkSensors, so every id is known.
+std::string toStoredFormat(const std::string& apiJson,
+                           const std::vector<rdws::sensor::Sensor>& sensors) {
+  return rewriteSensorIds(apiJson, [&](rapidjson::Value& id, auto& /*alloc*/) {
+    const auto sensor = std::ranges::find(sensors, lowerCase(id.GetString()),
+                                          &rdws::sensor::Sensor::publicId);
+    id.SetUint64(std::stoull(sensor->id));
+  });
 }
 
 // sensors.type each onboard channel feeds
@@ -98,6 +157,7 @@ std::string DeviceConfigService::checkTriggers(const std::string& mergedJson) {
 // IngestionService (the SenML unit doesn't convert to the sensor's unit) — silently, from
 // the operator's point of view. Runs after the schema check, so the shape is known.
 std::string DeviceConfigService::checkSensors(const std::string& devicePublicId,
+                                              const std::vector<rdws::sensor::Sensor>& sensors,
                                               const std::string& mergedJson) {
   rapidjson::Document doc;
   doc.Parse(mergedJson.c_str());
@@ -107,15 +167,15 @@ std::string DeviceConfigService::checkSensors(const std::string& devicePublicId,
   }
 
   std::unordered_map<std::string, std::string> typeById;
-  for (const auto& s : sensors_.findAll(devicePublicId)) {
-    typeById.emplace(s.id, s.type);
+  for (const auto& s : sensors) {
+    typeById.emplace(s.publicId, s.type);
   }
 
   std::string errors;
   rapidjson::SizeType i = 0;
   for (const auto& entry : onboard->value.GetArray()) {
     const std::string chan = entry["chan"].GetString();
-    const std::string sensorId = std::to_string(entry["sensor_id"].GetUint64());
+    const std::string sensorId = lowerCase(entry["sensor_id"].GetString());
     const std::string where = "onboard[" + std::to_string(i++) + "]: ";
     const auto sensor = typeById.find(sensorId);
     if (sensor == typeById.end()) {
@@ -164,9 +224,17 @@ DeviceConfigService::status(const std::string& devicePublicId) {
   return Result::success(s);
 }
 
+std::optional<DeviceConfig> DeviceConfigService::findStored(const std::string& devicePublicId) {
+  return repo_.findByDevicePublicId(devicePublicId);
+}
+
 std::optional<DeviceConfig>
 DeviceConfigService::findByDevicePublicId(const std::string& devicePublicId) {
-  return repo_.findByDevicePublicId(devicePublicId);
+  auto config = repo_.findByDevicePublicId(devicePublicId);
+  if (config && hasStationConfig(*config)) {
+    config->config = toApiFormat(config->config, sensors_.findAll(config->devicePublicId));
+  }
+  return config;
 }
 
 OperationResult DeviceConfigService::update(const std::string& devicePublicId,
@@ -177,18 +245,25 @@ OperationResult DeviceConfigService::update(const std::string& devicePublicId,
                                   404);
   }
 
-  const std::string mergedJson = json::mergePatch(existing->config, data.configJson);
-  if (const auto errors = validateConfig(*existing, mergedJson); !errors.empty()) {
-    return OperationResult::error("Invalid weather_station config: " + errors, 400);
-  }
-  if (existing->deviceType == "weather_station" && !existing->isSimulated) {
-    // The device's sensors, listed by its public id; their ids stay internal (station protocol)
-    if (const auto errors = checkSensors(existing->devicePublicId, mergedJson); !errors.empty()) {
+  std::string mergedJson;
+  if (hasStationConfig(*existing)) {
+    // Merged and checked in the API's format, so a patch can't bring an internal sensor id and
+    // the errors only name public ones
+    const auto sensors = sensors_.findAll(existing->devicePublicId);
+    mergedJson = json::mergePatch(toApiFormat(existing->config, sensors), data.configJson);
+    auto errors = validateConfig(mergedJson);
+    if (errors.empty()) {
+      errors = checkSensors(existing->devicePublicId, sensors, mergedJson);
+    }
+    if (errors.empty()) {
+      errors = checkTriggers(mergedJson);
+    }
+    if (!errors.empty()) {
       return OperationResult::error("Invalid weather_station config: " + errors, 400);
     }
-    if (const auto errors = checkTriggers(mergedJson); !errors.empty()) {
-      return OperationResult::error("Invalid weather_station config: " + errors, 400);
-    }
+    mergedJson = toStoredFormat(mergedJson, sensors);
+  } else {
+    mergedJson = json::mergePatch(existing->config, data.configJson);
   }
 
   // execCommand only reflects failure in SQL/connection error — not in "0 rows affected" —

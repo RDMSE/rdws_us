@@ -128,6 +128,14 @@ apareceu num log de debug em 2026-10-02 e ficou sem rotação por falta dessa ro
   inteira. Para `weather_station` real, a config mesclada é validada contra um JSON Schema
   estrito, os `onboard[].sensor_id` precisam ser sensores do device do tipo do canal, e as
   regras de `triggers[]` são conferidas contra o resto da config (RDWS-172). Erro → `400`.
+- `onboard[].sensor_id` é o UUID do sensor nos dois sentidos (RDWS-322, `apiVersion` 4), e o que o
+  `GET` devolve pode ser mandado de volta no `PATCH` sem mudar a config nem a `version`. O banco e
+  a estação continuam com o número do protocolo: o `device_config_service` traduz na borda, e o
+  `ingestion_service` lê a config gravada pela capability interna `device_config.ref`, sem rota e
+  recusada a clientes HTTP. Se o sensor foi apagado, o `GET` traz `null` nesse canal, e qualquer
+  `PATCH` dá `400` até o canal apontar para outro sensor ou sair da lista.
+- Só a config de `weather_station` real tem formato conhecido; a dos simulados e a dos outros tipos
+  é gravada e devolvida como veio, sem tradução.
 - Chaves aceitas pelo firmware: README do `rdws_weather_node`, "Configuração pelo backend".
 
 ### SensorService

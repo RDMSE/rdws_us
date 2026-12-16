@@ -453,7 +453,7 @@ private:
   }
 
   // {"version": N, "config": {...}} when the device's config is newer than `declared`, else
-  // nullopt. Fetched on demand (device_config.get): it only runs once per uplink cycle per
+  // nullopt. Fetched on demand (device_config.ref): it only runs once per uplink cycle per
   // device, so no cache. A failure only logs — the station asks again next cycle.
   std::optional<std::string> configReply(const rdws::coap::PskDevice& device, long long declared) {
     const std::string& deviceId = device.id; // logs keep the internal id, like the rest
@@ -468,9 +468,9 @@ private:
     pathParams.AddMember("id", rapidjson::Value(device.publicId.c_str(), alloc), alloc);
     req.AddMember("pathParameters", pathParams, alloc);
 
-    const auto result = credentialClient_->invoke("device_config.get", req);
+    const auto result = credentialClient_->invoke("device_config.ref", req);
     if (!result.success) {
-      logger::warn("IngestionService: device_config.get failed, config not sent",
+      logger::warn("IngestionService: device_config.ref failed, config not sent",
                    "device_id=" + deviceId + " " + result.errorMessage);
       return std::nullopt;
     }
@@ -482,7 +482,7 @@ private:
     const auto version = data ? json::getInt(*data, "version") : std::nullopt;
     const auto* config = data ? json::getObject(*data, "config") : nullptr;
     if (!version || config == nullptr) {
-      logger::warn("IngestionService: device_config.get without version/config", deviceId);
+      logger::warn("IngestionService: device_config.ref without version/config", deviceId);
       return std::nullopt;
     }
     if (*version == declared) {
