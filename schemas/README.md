@@ -14,7 +14,7 @@ deixar de existir, apague o arquivo dele.
 | Arquivo | O que valida |
 |---|---|
 | `<capability>.json` | O corpo do pedido, no gateway (`farm.create.json`: `POST /farms`) |
-| `weather_station_config.json` | A config de uma `weather_station` real, **depois** do merge do `PATCH` |
+| `weather_station_config.json` | A config de uma `weather_station` real, **depois** do merge do `PATCH`, no formato da API (`sensor_id` é o UUID do sensor) |
 
 Passar no schema não garante que o pedido seja aceito. Os serviços conferem depois o que depende do
 banco ou de outros campos: se o fuso e o registro pai existem, o formato de `installation_date`, os

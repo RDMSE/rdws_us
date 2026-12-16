@@ -442,8 +442,8 @@ de recursos (IDOR — Insecure Direct Object Reference).
   recusa, RDWS-188) e respondem `403` a quem chega com identidade HTTP.
 - Fora do UUID, de propósito: `sensor_readings` (o `rid` continua sequencial, mas só é achado sob
   o próprio sensor) e o protocolo da estação (CoAP: `bn` do SenML e nomes de sensor com os ids
-  internos, `onboard[].sensor_id` da config). Traduzir o `sensor_id` da config na borda está no
-  backlog. O `psk_identity` continua separado do `public_id` (`Plano_DeviceCredentials.md`).
+  internos, `onboard[].sensor_id` da config entregue à estação; na API, o `sensor_id` da config é
+  o UUID desde a RDWS-322). O `psk_identity` continua separado do `public_id` (`Plano_DeviceCredentials.md`).
 
 **Fase 13c — dono e acesso cruzado (403)**, sem data (RDWS-189): não há relação usuário↔farm.
 `farm_members (user_id, farm_id, role)`, listas filtradas pelas farms do usuário e `403` no

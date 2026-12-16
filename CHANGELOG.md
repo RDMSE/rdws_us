@@ -19,6 +19,13 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
 
 ## [Não lançado]
 
+`apiVersion` 4.
+
+### Alterado
+- **`apiVersion` 4.** `GET` e `PATCH /devices/{id}/config` usam o UUID do sensor em
+  `onboard[].sensor_id`, e não mais o número interno, que passa a dar `400`. O que está gravado e o
+  que a estação recebe não mudam ([RDWS-322]).
+
 ### Adicionado
 - Devices ganham um `name` opcional, de até 100 caracteres, que pode repetir: aceito em `POST` e
   `PUT /devices` (no `PUT`, omitir mantém e `null` apaga) e devolvido nos `GET`. O Farm Overview e os
@@ -457,6 +464,7 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-316]: https://github.com/RDMSE/rdws_us/issues/316
 [RDWS-318]: https://github.com/RDMSE/rdws_us/issues/318
 [RDWS-320]: https://github.com/RDMSE/rdws_us/issues/320
+[RDWS-322]: https://github.com/RDMSE/rdws_us/issues/322
 [RDWS-283]: https://github.com/RDMSE/rdws_us/issues/283
 [RDWS-290]: https://github.com/RDMSE/rdws_us/issues/290
 [RDWS-273]: https://github.com/RDMSE/rdws_us/issues/273

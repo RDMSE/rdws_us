@@ -4,6 +4,7 @@
 #include "service/DeviceConfigService.h"
 
 #include <gtest/gtest.h>
+#include <rapidjson/document.h>
 
 #include <optional>
 #include <vector>
@@ -49,15 +50,22 @@ public:
 // Station 12's public id in these tests
 constexpr auto kStation12 = "4884a5f7-0e3a-4976-a1d6-662908f185fa";
 
-// Sensors of device 12 as in rdws_qa: 31 temperature, 32 humidity, 33 pressure. Listed by the
-// device's public id; the sensor ids themselves stay internal (station protocol).
+// Public ids of device 12's sensors, and of one that belongs to another device
+const std::string kTemp = "aaaaaaaa-0000-4000-8000-000000000031";
+const std::string kHumidity = "aaaaaaaa-0000-4000-8000-000000000032";
+const std::string kPress = "aaaaaaaa-0000-4000-8000-000000000033";
+const std::string kElsewhere = "aaaaaaaa-0000-4000-8000-000000000099";
+
+// Sensors of device 12: 31 temperature, 32 humidity, 33 pressure. Listed by the device's public
+// id. The config is stored with the internal ids and shown with the public ones.
 class FakeSensorRepo : public ISensorRepository {
 public:
   std::vector<Sensor> findAll(const std::string& devicePublicId) override {
     if (devicePublicId != kStation12) {
       return {};
     }
-    return {sensor("31", "temperature"), sensor("32", "humidity"), sensor("33", "pressure")};
+    return {sensor("31", kTemp, "temperature"), sensor("32", kHumidity, "humidity"),
+            sensor("33", kPress, "pressure")};
   }
   std::optional<Sensor> findById(const std::string&) override { return std::nullopt; }
   std::optional<Sensor> findByPublicId(const std::string&) override { return std::nullopt; }
@@ -66,9 +74,11 @@ public:
   bool remove(const std::string&) override { return false; }
 
 private:
-  static Sensor sensor(const std::string& id, const std::string& type) {
+  static Sensor sensor(const std::string& id, const std::string& publicId,
+                       const std::string& type) {
     Sensor s;
     s.id = id;
+    s.publicId = publicId;
     s.deviceId = "12";
     s.type = type;
     return s;
@@ -97,7 +107,7 @@ TEST(DeviceConfigService, WeatherStation_ValidConfigIsStored) {
 
   const auto result = svc.update(
       "12", {.configJson = R"({"agg_window_s":600,"onboard":[
-               {"chan":"temp","sensor_id":31}]})",
+               {"chan":"temp","sensor_id":")" + kTemp + R"("}]})",
              .updatedBy = "test"});
 
   EXPECT_TRUE(result.isSuccess()) << result.getErrorMessage();
@@ -144,7 +154,7 @@ TEST(DeviceConfigService, WeatherStation_OutOfRangeRejected) {
 
   EXPECT_FALSE(svc.update("12", {.configJson = R"({"agg_window_s":5})", .updatedBy = "t"})
                    .isSuccess());
-  EXPECT_FALSE(svc.update("12", {.configJson = R"({"onboard":[{"chan":"temp","sensor_id":0}]})",
+  EXPECT_FALSE(svc.update("12", {.configJson = R"({"onboard":[{"chan":"press","enabled":true}]})",
                                  .updatedBy = "t"})
                    .isSuccess());
 }
@@ -180,7 +190,7 @@ TEST(DeviceConfigService, WeatherStation_ChipNameNotAccepted) {
 
   // onboard[] names the quantity only; the chip is a firmware detail
   EXPECT_FALSE(svc.update("12", {.configJson = R"({"onboard":[{"source":"hts221",
-                                   "chan":"temp","sensor_id":31}]})",
+                                   "chan":"temp","sensor_id":")" + kTemp + R"("}]})",
                                  .updatedBy = "t"})
                    .isSuccess());
 }
@@ -193,12 +203,12 @@ TEST(DeviceConfigService, WeatherStation_EnabledFlag) {
   DeviceConfigService svc(repo, sensors, declared);
 
   EXPECT_TRUE(svc.update("12", {.configJson = R"({"onboard":[
-                                  {"chan":"temp","sensor_id":31,"enabled":false},
-                                  {"chan":"press","sensor_id":33}]})",
+                                  {"chan":"temp","sensor_id":")" + kTemp + R"(","enabled":false},
+                                  {"chan":"press","sensor_id":")" + kPress + R"("}]})",
                                 .updatedBy = "t"})
                   .isSuccess());
   EXPECT_FALSE(svc.update("12", {.configJson = R"({"onboard":[
-                                   {"chan":"temp","sensor_id":31,"enabled":"no"}]})",
+                                   {"chan":"temp","sensor_id":")" + kTemp + R"(","enabled":"no"}]})",
                                  .updatedBy = "t"})
                    .isSuccess());
 }
@@ -212,13 +222,14 @@ TEST(DeviceConfigService, WeatherStation_SwappedSensorIdsRejected) {
 
   // press -> 32 (humidity) and humidity -> 33 (pressure): the mix-up seen in QA
   const auto result = svc.update("12", {.configJson = R"({"onboard":[
-                                          {"chan":"temp","sensor_id":31},
-                                          {"chan":"press","sensor_id":32},
-                                          {"chan":"humidity","sensor_id":33}]})",
+                                          {"chan":"temp","sensor_id":")" + kTemp + R"("},
+                                          {"chan":"press","sensor_id":")" + kHumidity + R"("},
+                                          {"chan":"humidity","sensor_id":")" + kPress + R"("}]})",
                                         .updatedBy = "t"});
   EXPECT_FALSE(result.isSuccess());
   EXPECT_EQ(result.getStatusCode(), 400);
-  EXPECT_NE(result.getErrorMessage().find("sensor 32 is humidity, chan press needs pressure"),
+  EXPECT_NE(result.getErrorMessage().find("sensor " + kHumidity +
+                                          " is humidity, chan press needs pressure"),
             std::string::npos)
       << result.getErrorMessage();
   EXPECT_FALSE(repo.written);
@@ -232,10 +243,12 @@ TEST(DeviceConfigService, WeatherStation_SensorOfAnotherDeviceRejected) {
   DeviceConfigService svc(repo, sensors, declared);
 
   const auto result = svc.update(
-      "12", {.configJson = R"({"onboard":[{"chan":"temp","sensor_id":12}]})", .updatedBy = "t"});
+      "12", {.configJson = R"({"onboard":[{"chan":"temp","sensor_id":")" + kElsewhere +
+                           R"("}]})",
+             .updatedBy = "t"});
   EXPECT_FALSE(result.isSuccess());
   // The device by its public id: the error goes back to the API client
-  EXPECT_NE(result.getErrorMessage().find(std::string("sensor 12 is not a sensor of device ") +
+  EXPECT_NE(result.getErrorMessage().find("sensor " + kElsewhere + " is not a sensor of device " +
                                           kStation12),
             std::string::npos)
       << result.getErrorMessage();
@@ -250,7 +263,7 @@ TEST(DeviceConfigService, WeatherStation_DisabledChannelStillChecked) {
 
   // a disabled channel keeps its sensor_id for later, so it must be right too
   EXPECT_FALSE(svc.update("12", {.configJson = R"({"onboard":[
-                                   {"chan":"press","sensor_id":31,"enabled":false}]})",
+                                   {"chan":"press","sensor_id":")" + kTemp + R"(","enabled":false}]})",
                                  .updatedBy = "t"})
                    .isSuccess());
 }
@@ -356,6 +369,139 @@ TEST(DeviceConfigService, SimulatedStation_TriggersNotValidated) {
   DeviceConfigService svc(repo, sensors, declared);
   EXPECT_TRUE(
       svc.update("12", {.configJson = R"({"triggers":"anything"})", .updatedBy = "t"}).isSuccess());
+}
+
+// ─── Sensor ids: public in the API, internal in the stored config ────────────
+
+namespace {
+
+constexpr char kStoredStation[] =
+    R"({"agg_window_s":600,"onboard":[{"chan":"temp","sensor_id":31},)"
+    R"({"chan":"press","sensor_id":33,"enabled":false}]})";
+
+void expectSameJson(const std::string& actual, const std::string& expected) {
+  rapidjson::Document a;
+  rapidjson::Document b;
+  a.Parse(actual.c_str());
+  b.Parse(expected.c_str());
+  EXPECT_TRUE(a == b) << actual << "\nexpected: " << expected;
+}
+
+} // namespace
+
+TEST(DeviceConfigSensorIds, ShownByPublicIdAndStoredByNumber) {
+  FakeRepo repo;
+  repo.stored = device("weather_station", false, kStoredStation);
+  FakeSensorRepo sensors;
+  FakeDeclaredSource declared;
+  DeviceConfigService svc(repo, sensors, declared);
+
+  const auto shown = svc.findByDevicePublicId(kStation12);
+  ASSERT_TRUE(shown);
+  expectSameJson(shown->config, R"({"agg_window_s":600,"onboard":[{"chan":"temp","sensor_id":")" +
+                                    kTemp + R"("},{"chan":"press","sensor_id":")" + kPress +
+                                    R"(","enabled":false}]})");
+
+  // What the station is sent
+  const auto stored = svc.findStored(kStation12);
+  ASSERT_TRUE(stored);
+  EXPECT_EQ(stored->config, kStoredStation);
+}
+
+TEST(DeviceConfigSensorIds, SendingBackWhatWasReadChangesNothing) {
+  FakeRepo repo;
+  repo.stored = device("weather_station", false, kStoredStation);
+  FakeSensorRepo sensors;
+  FakeDeclaredSource declared;
+  DeviceConfigService svc(repo, sensors, declared);
+
+  const auto shown = svc.findByDevicePublicId(kStation12);
+  ASSERT_TRUE(shown);
+  const auto result = svc.update(kStation12, {.configJson = shown->config, .updatedBy = "t"});
+  ASSERT_TRUE(result.isSuccess()) << result.getErrorMessage();
+  ASSERT_TRUE(repo.written);
+  expectSameJson(*repo.written, kStoredStation);
+}
+
+TEST(DeviceConfigSensorIds, PatchOfAnotherKeyKeepsTheNumbers) {
+  FakeRepo repo;
+  repo.stored = device("weather_station", false, kStoredStation);
+  FakeSensorRepo sensors;
+  FakeDeclaredSource declared;
+  DeviceConfigService svc(repo, sensors, declared);
+
+  ASSERT_TRUE(svc.update(kStation12, {.configJson = R"({"agg_window_s":300})", .updatedBy = "t"})
+                  .isSuccess());
+  ASSERT_TRUE(repo.written);
+  expectSameJson(*repo.written, R"({"agg_window_s":300,"onboard":[{"chan":"temp","sensor_id":31},)"
+                                R"({"chan":"press","sensor_id":33,"enabled":false}]})");
+}
+
+TEST(DeviceConfigSensorIds, UpperCaseUuidAccepted) {
+  FakeRepo repo;
+  repo.stored = device("weather_station", false);
+  FakeSensorRepo sensors;
+  FakeDeclaredSource declared;
+  DeviceConfigService svc(repo, sensors, declared);
+
+  const auto result = svc.update(
+      kStation12,
+      {.configJson =
+           R"({"onboard":[{"chan":"temp","sensor_id":"AAAAAAAA-0000-4000-8000-000000000031"}]})",
+       .updatedBy = "t"});
+  ASSERT_TRUE(result.isSuccess()) << result.getErrorMessage();
+  expectSameJson(*repo.written, R"({"onboard":[{"chan":"temp","sensor_id":31}]})");
+}
+
+TEST(DeviceConfigSensorIds, NumberOrMalformedIdRejected) {
+  for (const std::string id : {"31", "\"31\"", "\"not-a-uuid\"", "null", "{}"}) {
+    FakeRepo repo;
+    repo.stored = device("weather_station", false);
+    FakeSensorRepo sensors;
+    FakeDeclaredSource declared;
+    DeviceConfigService svc(repo, sensors, declared);
+
+    const auto result = svc.update(
+        kStation12, {.configJson = R"({"onboard":[{"chan":"temp","sensor_id":)" + id + "}]}",
+                     .updatedBy = "t"});
+    EXPECT_EQ(result.getStatusCode(), 400) << id;
+    EXPECT_FALSE(repo.written) << id;
+  }
+}
+
+// The sensor was deleted after the config was written
+TEST(DeviceConfigSensorIds, MissingSensorIsNullAndMustBeReplaced) {
+  FakeRepo repo;
+  repo.stored = device("weather_station", false, R"({"onboard":[{"chan":"temp","sensor_id":77}]})");
+  FakeSensorRepo sensors;
+  FakeDeclaredSource declared;
+  DeviceConfigService svc(repo, sensors, declared);
+
+  const auto shown = svc.findByDevicePublicId(kStation12);
+  ASSERT_TRUE(shown);
+  expectSameJson(shown->config, R"({"onboard":[{"chan":"temp","sensor_id":null}]})");
+
+  const auto refused =
+      svc.update(kStation12, {.configJson = R"({"agg_window_s":300})", .updatedBy = "t"});
+  EXPECT_EQ(refused.getStatusCode(), 400);
+  EXPECT_EQ(refused.getErrorMessage().find("77"), std::string::npos) << refused.getErrorMessage();
+  EXPECT_TRUE(svc.update(kStation12, {.configJson = R"({"onboard":[{"chan":"temp","sensor_id":")" +
+                                                    kTemp + R"("}]})",
+                                      .updatedBy = "t"})
+                  .isSuccess());
+}
+
+TEST(DeviceConfigSensorIds, OtherDevicesKeepTheirConfigUntouched) {
+  constexpr char kFree[] = R"({"onboard":[{"sensor_id":31}]})";
+  FakeRepo repo;
+  repo.stored = device("weather_station", true, kFree);
+  FakeSensorRepo sensors;
+  FakeDeclaredSource declared;
+  DeviceConfigService svc(repo, sensors, declared);
+
+  EXPECT_EQ(svc.findByDevicePublicId(kStation12)->config, kFree);
+  ASSERT_TRUE(svc.update(kStation12, {.configJson = kFree, .updatedBy = "t"}).isSuccess());
+  expectSameJson(*repo.written, kFree);
 }
 
 // ─── Config status (GET /devices/{id}/config/status) ─────────────────────────

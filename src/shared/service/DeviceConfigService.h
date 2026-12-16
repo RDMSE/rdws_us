@@ -33,11 +33,16 @@ public:
                       IDeclaredConfigSource& declaredSource)
       : repo_(repo), sensors_(sensors), declaredSource_(declaredSource) {}
 
-  // The API addresses the config by the device's public id (V21)
+  // The config as stored, with internal sensor ids: what the station receives. For internal
+  // capabilities only. Addressed by the device's public id (V21).
+  [[nodiscard]] std::optional<DeviceConfig> findStored(const std::string& devicePublicId);
+  // The config as the API shows it and takes it back: a real weather station's
+  // onboard[].sensor_id is the sensor's public id, or null when that sensor no longer exists.
   [[nodiscard]] std::optional<DeviceConfig> findByDevicePublicId(const std::string& devicePublicId);
   // 404 when the device has no config, i.e. doesn't exist (the config is 1:1, V3); the
   // declared-config lookup's own failure (gateway down, timeout) passes through as is.
   [[nodiscard]] rdws::types::ServiceResult<ConfigStatus> status(const std::string& devicePublicId);
+  // data.configJson is a merge patch in the API's format
   [[nodiscard]] rdws::types::OperationResult update(const std::string& devicePublicId,
                                                     const DeviceConfigUpdate& data);
 
@@ -47,8 +52,9 @@ private:
   IDeclaredConfigSource& declaredSource_;
 
   [[nodiscard]] static std::string checkTriggers(const std::string& mergedJson);
-  [[nodiscard]] std::string checkSensors(const std::string& devicePublicId,
-                                         const std::string& mergedJson);
+  [[nodiscard]] static std::string checkSensors(const std::string& devicePublicId,
+                                                const std::vector<rdws::sensor::Sensor>& sensors,
+                                                const std::string& mergedJson);
 };
 
 } // namespace rdws::device_config

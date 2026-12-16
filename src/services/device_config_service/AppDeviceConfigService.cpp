@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //
-// DeviceConfigService — capabilities: device_config.get, device_config.update
+// DeviceConfigService — capabilities: device_config.get, device_config.update,
+// device_config.status, and the internal device_config.ref (the config as the station gets it).
 // Path parameter {id} is the device's public id (UUID); the row carries a copy of it (V21).
 //
 // device_config is 1:1 with device (see Plano_DB_IOT_Sensors.md) — a default
@@ -16,6 +17,7 @@
 #include "../../shared/repository/DeviceConfigRepository.h"
 #include "../../shared/repository/SensorRepository.h"
 #include "../../shared/service/DeviceConfigService.h"
+#include "../../shared/utils/authorization.h"
 #include "../../shared/utils/json_helper.h"
 #include "../../shared/utils/lambda_params_helper.h"
 #include "../../shared/utils/capability_router.h"
@@ -73,7 +75,8 @@ public:
     identity.version = rdws::version();
     identity.environment = rdws::Config().getEnvironment();
     identity.maxConcurrent = 20;
-    identity.capabilities = {"device_config.get", "device_config.update", "device_config.status"};
+    identity.capabilities = {"device_config.get", "device_config.update", "device_config.status",
+                             "device_config.ref"};
   }
 
   bool initialize() {
@@ -120,6 +123,7 @@ private:
             {"device_config.get", handleGet},
             {"device_config.update", handleUpdate},
             {"device_config.status", handleStatus},
+            {"device_config.ref", handleRef},
         };
 
     try {
@@ -146,7 +150,7 @@ private:
 
     const auto cfg = [&] {
       auto t = ctx.profiler.scoped("db.query");
-      return svc.findByDevicePublicId(deviceId);
+      return svc.findByDevicePublicId(deviceId); // sensors by their public ids
     }();
     if (!cfg) {
       return ResponseHelper::returnErrorDoc("Configuration not found", 404);
@@ -166,6 +170,35 @@ private:
       if (!cfg->updatedBy.empty()) {
         obj.set("updatedBy", cfg->updatedBy);
       }
+      return obj.take();
+    });
+  }
+
+  // {"version", "config"} as stored, with the internal sensor ids of the station's protocol: for
+  // IngestionService, which delivers it. Internal only.
+  static rapidjson::Document handleRef(const rdws::utils::CapabilityContext& ctx,
+                                       rdws::device_config::DeviceConfigService& svc) {
+    if (auto denied = rdws::utils::requireInternal(ctx.request)) {
+      return std::move(*denied);
+    }
+    const std::string deviceId =
+        rdws::utils::LambdaParamsHelper::getPathParam(ctx.request, "id");
+    if (!isUuid(deviceId)) {
+      return ResponseHelper::returnErrorDoc("Invalid path parameter: id must be a UUID", 400);
+    }
+
+    const auto cfg = [&] {
+      auto t = ctx.profiler.scoped("db.query");
+      return svc.findStored(deviceId);
+    }();
+    if (!cfg) {
+      return ResponseHelper::returnErrorDoc("Configuration not found", 404);
+    }
+
+    auto t = ctx.profiler.scoped("json.serialize");
+    return ResponseHelper::returnDataDoc([&](auto& alloc) {
+      JsonObj obj(alloc);
+      obj.set("version", cfg->version).setJsonOrString("config", cfg->config);
       return obj.take();
     });
   }

@@ -13,6 +13,8 @@ namespace rdws::device_config {
 // ignore; nothing is required, since a device starts with "{}" and the firmware falls back to
 // its build-time defaults for whatever is missing. Covers only what the firmware applies
 // today (Plano_Firmware_WeatherNode.md §5, step 4); pulse/modbus/sdi12 join with steps 5–7.
+// This is the API's format: sensor_id is the sensor's public id (UUID). The stored config has the
+// internal number instead, the id of the station's protocol; DeviceConfigService translates.
 // onboard[] names the quantity (`chan`), not the chip measuring it: which part provides a
 // channel is a board detail the firmware knows (decided 2026-10-07). A channel absent from
 // onboard[] isn't sampled; `enabled` (optional, default true) turns a listed one off while
@@ -39,7 +41,10 @@ inline const std::string WEATHER_STATION_CONFIG_SCHEMA = R"({
         "properties": {
           "chan": { "enum": ["temp", "humidity", "press"] },
           "enabled": { "type": "boolean" },
-          "sensor_id": { "type": "integer", "minimum": 1, "maximum": 4294967295 }
+          "sensor_id": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          }
         }
       }
     },
