@@ -3,6 +3,8 @@
 
 #include "SensorReadingRepository.h"
 
+#include "../senml/sensor_limits.h"
+
 namespace rdws::sensor_reading {
 
 SensorReading SensorReadingRepository::readingFromRow(rdws::database::IResultSet& rs) {
@@ -41,6 +43,30 @@ std::vector<SensorReading> SensorReadingRepository::findBySensorId(const std::st
     readings.push_back(readingFromRow(*rs));
   }
   return readings;
+}
+
+std::vector<ReadingBucket>
+SensorReadingRepository::aggregateBySensorId(const std::string& sensorId, const std::string& from,
+                                             const std::string& to, int bucketSeconds) {
+  const auto rs = db_.execQuery(
+      "SELECT date_bin($4::interval, timestamp, 'epoch'::timestamptz) AS start, "
+      "round(avg(value), 6)::text AS avg, min(value)::text AS min, max(value)::text AS max, "
+      "count(*) AS count "
+      "FROM sensor_readings "
+      "WHERE sensor_id = $1 AND timestamp >= $2 AND timestamp <= $3 AND flags & $5::int = 0 "
+      "GROUP BY 1 ORDER BY 1 DESC",
+      {sensorId, from, to, std::to_string(bucketSeconds) + " seconds",
+       std::to_string(rdws::senml::kFlagOutOfRange)});
+
+  std::vector<ReadingBucket> buckets;
+  while (rs->next()) {
+    buckets.push_back({.start = rs->getString("start"),
+                       .avg = rs->getString("avg"),
+                       .min = rs->getString("min"),
+                       .max = rs->getString("max"),
+                       .count = rs->getInt("count")});
+  }
+  return buckets;
 }
 
 std::optional<SensorReading> SensorReadingRepository::findInSensor(const std::string& sensorId,

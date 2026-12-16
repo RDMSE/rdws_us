@@ -52,6 +52,16 @@ rapidjson::Value readingToJson(const SensorReading& r, const std::string& sensor
       .take();
 }
 
+rapidjson::Value bucketToJson(const ReadingBucket& b, rapidjson::Document::AllocatorType& alloc) {
+  return rdws::utils::json::JsonObj(alloc)
+      .set("start", b.start)
+      .set("avg", b.avg)
+      .set("min", b.min)
+      .set("max", b.max)
+      .set("count", b.count)
+      .take();
+}
+
 } // namespace
 
 class AppSensorReadingService {
@@ -140,6 +150,7 @@ private:
   }
 
   // GET /sensors/{id}/readings?from=...&to=...&limit=...
+  // GET /sensors/{id}/readings?from=...&to=...&bucket=...
   static rapidjson::Document handleList(const rdws::utils::CapabilityContext& ctx,
                                         rdws::sensor_reading::SensorReadingService& svc) {
     const auto& req = ctx.request;
@@ -154,6 +165,14 @@ private:
     const std::string from = rdws::utils::LambdaParamsHelper::getStringQueryParam(req, "from");
     const std::string to = rdws::utils::LambdaParamsHelper::getStringQueryParam(req, "to");
     const std::string limit = rdws::utils::LambdaParamsHelper::getStringQueryParam(req, "limit");
+    const std::string bucket = rdws::utils::LambdaParamsHelper::getStringQueryParam(req, "bucket");
+    if (!bucket.empty()) {
+      if (!limit.empty()) {
+        return ResponseHelper::returnErrorDoc(
+            "Invalid query parameter: limit can't be used with bucket", 400);
+      }
+      return aggregate(ctx, svc, sensorId, from, to, bucket);
+    }
     const auto result = [&] {
       auto t = ctx.profiler.scoped("db.query");
       return svc.findBySensor(sensorId, from, to, limit);
@@ -167,6 +186,28 @@ private:
       rapidjson::Value arr(rapidjson::kArrayType);
       for (const auto& r : result.getData()) {
         arr.PushBack(readingToJson(r, sensorId, alloc), alloc);
+      }
+      return arr;
+    });
+  }
+
+  static rapidjson::Document aggregate(const rdws::utils::CapabilityContext& ctx,
+                                       rdws::sensor_reading::SensorReadingService& svc,
+                                       const std::string& sensorId, const std::string& from,
+                                       const std::string& to, const std::string& bucket) {
+    const auto result = [&] {
+      auto t = ctx.profiler.scoped("db.query");
+      return svc.aggregateBySensor(sensorId, from, to, bucket);
+    }();
+    if (result.isError()) {
+      return ResponseHelper::returnErrorDoc(result.getErrorMessage(), result.getStatusCode());
+    }
+
+    auto t = ctx.profiler.scoped("json.serialize");
+    return ResponseHelper::returnDataDoc([&](auto& alloc) {
+      rapidjson::Value arr(rapidjson::kArrayType);
+      for (const auto& b : result.getData()) {
+        arr.PushBack(bucketToJson(b, alloc), alloc);
       }
       return arr;
     });

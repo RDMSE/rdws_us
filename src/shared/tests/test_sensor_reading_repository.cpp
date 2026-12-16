@@ -122,6 +122,19 @@ TEST(SensorReadingRepository, BothBounds_AreInclusiveWithTheLimit) {
                                                    "2026-12-01T00:00:00Z", "10000"}));
 }
 
+TEST(SensorReadingRepository, Aggregate_BinsTheRangeWithoutOutOfRangeReadings) {
+  Fixture f;
+  EXPECT_TRUE(
+      f.repo.aggregateBySensorId("31", "2026-11-01T00:00:00Z", "2026-12-01T00:00:00Z", 3600)
+          .empty());
+  EXPECT_TRUE(has(f.db.query, "date_bin($4::interval, timestamp, 'epoch'::timestamptz)"));
+  EXPECT_TRUE(has(f.db.query, "timestamp >= $2 AND timestamp <= $3 AND flags & $5::int = 0"));
+  EXPECT_TRUE(has(f.db.query, "GROUP BY 1 ORDER BY 1 DESC"));
+  EXPECT_EQ(f.db.params, (std::vector<std::string>{"31", "2026-11-01T00:00:00Z",
+                                                   "2026-12-01T00:00:00Z", "3600 seconds",
+                                                   "16384"}));
+}
+
 // insert: true when the row went in, false when ON CONFLICT dropped it as a duplicate
 
 TEST(SensorReadingRepository, Insert_ARowReturnedMeansInserted) {

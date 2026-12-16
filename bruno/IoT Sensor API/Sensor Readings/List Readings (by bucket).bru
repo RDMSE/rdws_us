@@ -1,0 +1,25 @@
+meta {
+  name: List Readings (by bucket)
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/sensors/:sensId/readings?from=2026-11-16T00:00:00Z&to=2026-12-16T00:00:00Z&bucket=1h
+  body: none
+  auth: bearer
+}
+
+params:query {
+  from: 2026-11-16T00:00:00Z
+  to: 2026-12-16T00:00:00Z
+  bucket: 1h
+}
+
+params:path {
+  sensId: {{sensorId}}
+}
+
+auth:bearer {
+  token: {{jwtToken}}
+}
