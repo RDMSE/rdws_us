@@ -27,6 +27,28 @@ const std::string FIELD_CREATE_SCHEMA = R"({
                 "type": "number",
                 "minimum": 0,
                 "maximum": 99999999
+            },
+            "geometry": {
+                "type": "object",
+                "required": ["type", "coordinates"],
+                "properties": {
+                    "type": { "type": "string", "enum": ["Polygon"] },
+                    "coordinates": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                            "type": "array",
+                            "minItems": 4,
+                            "maxItems": 5000,
+                            "items": {
+                                "type": "array",
+                                "minItems": 2,
+                                "maxItems": 3,
+                                "items": { "type": "number" }
+                            }
+                        }
+                    }
+                }
             }
         },
         "required": ["farm_id", "name"]
@@ -42,6 +64,33 @@ const std::string FIELD_UPDATE_SCHEMA = R"({
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 255
+            },
+            "area": {
+                "type": ["number", "null"],
+                "minimum": 0,
+                "maximum": 99999999
+            },
+            "geometry": {
+                "type": ["object", "null"],
+                "required": ["type", "coordinates"],
+                "properties": {
+                    "type": { "type": "string", "enum": ["Polygon"] },
+                    "coordinates": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                            "type": "array",
+                            "minItems": 4,
+                            "maxItems": 5000,
+                            "items": {
+                                "type": "array",
+                                "minItems": 2,
+                                "maxItems": 3,
+                                "items": { "type": "number" }
+                            }
+                        }
+                    }
+                }
             }
         },
         "required": ["name"]

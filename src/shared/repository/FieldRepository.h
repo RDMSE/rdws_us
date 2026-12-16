@@ -28,13 +28,22 @@ struct FieldCreate {
   std::string farmId;       // internal, resolved from farmPublicId by the service
   std::string farmPublicId;
   std::string name;
-  std::string area; // empty = no area
+  std::string area;    // empty = no area
+  std::string outline; // WKT; empty = none
   std::string updatedBy;
 };
 
 struct FieldUpdate {
   std::string name;
   std::string updatedBy;
+  // Absent = keep; an empty inner optional = clear
+  std::optional<std::optional<std::string>> outline; // WKT
+  std::optional<std::optional<std::string>> area;
+};
+
+struct OutlineCheck {
+  std::string problem; // empty when the outline is fine
+  std::string area;    // hectares, measured on the ellipsoid
 };
 
 class IFieldRepository {
@@ -46,6 +55,8 @@ public:
   // By the internal id: only for other services (field.ref), never from an API path
   [[nodiscard]] virtual std::optional<Field> findById(const std::string& id) = 0;
   [[nodiscard]] virtual std::optional<Field> findByPublicId(const std::string& publicId) = 0;
+  // Whether PostGIS takes the outline for a valid polygon, and its area. Writes nothing.
+  [[nodiscard]] virtual OutlineCheck checkOutline(const std::string& wkt) = 0;
   // Returns the new field's public id
   [[nodiscard]] virtual std::string create(const FieldCreate& data) = 0;
   // false = no field with that public id
@@ -60,6 +71,7 @@ public:
   [[nodiscard]] std::vector<Field> findAll(const std::string& farmPublicId = {}) override;
   [[nodiscard]] std::optional<Field> findById(const std::string& id) override;
   [[nodiscard]] std::optional<Field> findByPublicId(const std::string& publicId) override;
+  [[nodiscard]] OutlineCheck checkOutline(const std::string& wkt) override;
   [[nodiscard]] std::string create(const FieldCreate& data) override;
   [[nodiscard]] bool update(const std::string& publicId, const FieldUpdate& data) override;
   [[nodiscard]] bool remove(const std::string& publicId) override;

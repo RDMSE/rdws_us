@@ -9,6 +9,7 @@
 
 #include "../../shared/broker/ServiceClient.h"
 #include "../../shared/database/postgresql_database.h"
+#include "../../shared/geo/outline.h"
 #include "../../shared/repository/FieldRepository.h"
 #include "../../shared/service/FieldService.h"
 #include "../../shared/service/client/FarmServiceClient.h"
@@ -228,10 +229,20 @@ private:
       return area ? std::to_string(*area) : std::string{};
     };
 
+    std::string outline;
+    if (const auto geometry = req.FindMember("geometry"); geometry != req.MemberEnd()) {
+      auto read = rdws::geo::outlineFromGeoJson(geometry->value);
+      if (!read.problem.empty()) {
+        return ResponseHelper::returnErrorDoc("Invalid field: geometry: " + read.problem, 400);
+      }
+      outline = std::move(read.wkt);
+    }
+
     const FieldCreate data {
       .farmPublicId = farmId,
       .name = name,
       .area = getArea(),
+      .outline = outline,
       .updatedBy = json::getActorSubjectOrDefault(req)
     };
 
@@ -267,10 +278,26 @@ private:
       return ResponseHelper::returnErrorDoc("Missing field: name", 400);
     }
 
-    const FieldUpdate data{
+    FieldUpdate data{
         .name = name,
         .updatedBy = json::getActorSubjectOrDefault(req)
     };
+    // geometry and area: absent = keep, null = clear
+    if (const auto geometry = req.FindMember("geometry"); geometry != req.MemberEnd()) {
+      if (geometry->value.IsNull()) {
+        data.outline.emplace(std::nullopt);
+      } else {
+        auto read = rdws::geo::outlineFromGeoJson(geometry->value);
+        if (!read.problem.empty()) {
+          return ResponseHelper::returnErrorDoc("Invalid field: geometry: " + read.problem, 400);
+        }
+        data.outline.emplace(std::move(read.wkt));
+      }
+    }
+    if (req.HasMember("area")) {
+      const auto area = json::getNumber(req, "area");
+      data.area.emplace(area ? std::optional(std::to_string(*area)) : std::nullopt);
+    }
     auto t = ctx.profiler.scoped("db.query");
     const auto result = svc.update(id, data);
     return result.isSuccess()

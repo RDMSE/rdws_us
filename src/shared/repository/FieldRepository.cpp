@@ -58,21 +58,39 @@ std::optional<Field> FieldRepository::findByPublicId(const std::string& publicId
   return findOne("public_id", publicId);
 }
 
-std::string FieldRepository::create(const FieldCreate& data) {
-  std::string query = {};
-  std::vector<std::string> params = {};
+OutlineCheck FieldRepository::checkOutline(const std::string& wkt) {
+  // An area only for a valid polygon: ST_Area of one that crosses itself means nothing
+  auto rs = db_.execQuery(
+      "SELECT ST_IsValid(g) AS valid, ST_IsValidReason(g) AS reason, "
+      "CASE WHEN ST_IsValid(g) THEN round((ST_Area(g::geography) / 10000)::numeric, 4)::text "
+      "END AS area FROM (SELECT ST_GeomFromText($1, 4326) AS g) AS outline",
+      {wkt});
+  if (!rs->next()) {
+    return {.problem = "it couldn't be checked", .area = {}};
+  }
+  if (!rs->getBool("valid")) {
+    return {.problem = rs->getString("reason"), .area = {}};
+  }
+  return {.problem = {}, .area = rs->getString("area")};
+}
 
-  if (data.area.empty()) {
-    query = "INSERT INTO fields (farm_id, farm_public_id, name, updated_by) "
-            "VALUES ($1, $2, $3, $4) RETURNING public_id";
-    params = {data.farmId, data.farmPublicId, data.name, data.updatedBy};
-  } else {
-    query = "INSERT INTO fields (farm_id, farm_public_id, name, area, updated_by) "
-            "VALUES ($1, $2, $3, $4, $5) RETURNING public_id";
-    params = {data.farmId, data.farmPublicId, data.name, data.area, data.updatedBy};
+std::string FieldRepository::create(const FieldCreate& data) {
+  std::string columns = "farm_id, farm_public_id, name, updated_by";
+  std::string values = "$1, $2, $3, $4";
+  std::vector<std::string> params = {data.farmId, data.farmPublicId, data.name, data.updatedBy};
+  if (!data.area.empty()) {
+    params.push_back(data.area);
+    columns += ", area";
+    values += ", $" + std::to_string(params.size());
+  }
+  if (!data.outline.empty()) {
+    params.push_back(data.outline);
+    columns += ", geometry";
+    values += ", ST_GeomFromText($" + std::to_string(params.size()) + ", 4326)";
   }
 
-  const auto rs = db_.execQuery(query, params);
+  const auto rs = db_.execQuery(
+      "INSERT INTO fields (" + columns + ") VALUES (" + values + ") RETURNING public_id", params);
   if (!rs->next()) {
     return {};
   }
@@ -80,10 +98,28 @@ std::string FieldRepository::create(const FieldCreate& data) {
 }
 
 bool FieldRepository::update(const std::string& publicId, const FieldUpdate& data) {
+  std::vector<std::string> params = {data.name, data.updatedBy};
+  std::string query = "UPDATE fields SET name=$1, updated_at=now(), updated_by=$2";
+  if (data.outline) {
+    if (*data.outline) {
+      params.push_back(**data.outline);
+      query += ", geometry=ST_GeomFromText($" + std::to_string(params.size()) + ", 4326)";
+    } else {
+      query += ", geometry=NULL";
+    }
+  }
+  if (data.area) {
+    if (*data.area) {
+      params.push_back(**data.area);
+      query += ", area=$" + std::to_string(params.size());
+    } else {
+      query += ", area=NULL";
+    }
+  }
+  params.push_back(publicId);
+  query += " WHERE public_id=$" + std::to_string(params.size()) + " RETURNING id";
   // execCommand can't tell "no such field" from success; RETURNING can
-  auto rs = db_.execQuery(
-      "UPDATE fields SET name=$1, updated_at=now(), updated_by=$2 WHERE public_id=$3 RETURNING id",
-      {data.name, data.updatedBy, publicId});
+  auto rs = db_.execQuery(query, params);
   return rs->next();
 }
 

@@ -53,6 +53,15 @@ rdws_enviro). Por isso, **sem `?preview=false` nada é apagado**: a resposta diz
 | PUT      | /fields/{id}   | field.update   | Atualiza campo                  |
 | DELETE   | /fields/{id} | field.delete | Prévia do que vai junto; `?preview=false` remove (admin) |
 
+Contorno e área (RDWS-330):
+
+- `POST` e `PUT` aceitam `geometry`: um `Polygon` GeoJSON, longitude antes da latitude, com buracos se
+  houver e até 5000 pontos no total. O `GET` devolve o contorno em WKT.
+- Com contorno, a `area` (hectares) é calculada dele, e mandar `area` dá `400`. Sem contorno, o `PUT`
+  aceita `area`.
+- No `PUT`, omitir `geometry` ou `area` mantém, e `null` apaga. Apagar o contorno mantém a última área.
+- Um contorno que se cruza, não fecha ou sai dos limites do mapa dá `400` com o motivo, e nada é gravado.
+
 ### DeviceService
 
 | Método   | Path             | Capability       | Descrição                         |
