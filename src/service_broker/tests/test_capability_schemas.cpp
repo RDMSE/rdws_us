@@ -99,13 +99,13 @@ TEST(CapabilitySchemas, TextsFitTheirColumns) {
 
 TEST(CapabilitySchemas, FieldAreaIsANumberThatFits) {
   const auto field = [](const std::string& area) {
-    return R"({"farm_id":")" + kId + R"(","name":"a","area":)" + area + "}";
+    return R"({"farm_id":")" + kId + R"(","name":"a","area_ha":)" + area + "}";
   };
   for (const std::string area : {"0", "12", "12.5", "99999999"}) {
     EXPECT_EQ(refused("field.create", field(area)), "") << area;
   }
   for (const std::string area : {"-1", "100000000", R"("12.5")", "null"}) {
-    EXPECT_NE(refused("field.create", field(area)).find("area"), std::string::npos) << area;
+    EXPECT_NE(refused("field.create", field(area)).find("area_ha"), std::string::npos) << area;
   }
 }
 

@@ -8,7 +8,7 @@
       "minLength": 1,
       "maxLength": 255
     },
-    "area": {
+    "area_ha": {
       "type": [
         "number",
         "null"
