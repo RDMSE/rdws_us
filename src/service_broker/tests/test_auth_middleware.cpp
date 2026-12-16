@@ -11,6 +11,8 @@
 #include <rapidjson/stringbuffer.h>
 #include <rapidjson/writer.h>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace servicegateway {
 
@@ -207,6 +209,31 @@ TEST_F(ApiKeyTest, XApiKey_TakesPrecedenceOverBearer) {
   req.headers.emplace("Authorization", "Bearer sk_wrong");
   const auto result = auth_->authenticate(req);
   EXPECT_TRUE(result.authorized);
+}
+
+TEST_F(ApiKeyTest, HeaderNames_AreFoundInAnyCase) {
+  const std::vector<std::pair<std::string, std::string>> headers = {
+      {"x-api-key", "sk_valid"},
+      {"X-Api-Key", "sk_valid"},
+      {"authorization", "Bearer sk_valid"},
+      {"AUTHORIZATION", "Bearer sk_valid"}};
+  for (const auto& [name, value] : headers) {
+    AuthHttpRequest req;
+    req.path = "/invoke/greet";
+    req.headers.emplace("Accept", "*/*");
+    req.headers.emplace("X-Request-Id", "1");
+    req.headers.emplace(name, value);
+    EXPECT_TRUE(auth_->authenticate(req).authorized) << name;
+  }
+}
+
+TEST_F(ApiKeyTest, OtherHeaders_AreNotTakenForTheKey) {
+  AuthHttpRequest req;
+  req.path = "/invoke/greet";
+  req.headers.emplace("X-API-Keys", "sk_valid");
+  req.headers.emplace("X-API-Ke", "sk_valid");
+  req.headers.emplace("Authorizatio", "Bearer sk_valid");
+  EXPECT_EQ(auth_->authenticate(req).statusCode, 401);
 }
 
 TEST_F(ApiKeyTest, PublicPath_BypassesAuth) {

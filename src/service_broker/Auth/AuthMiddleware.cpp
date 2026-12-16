@@ -19,13 +19,19 @@ namespace servicegateway {
 
 // ─── AuthHttpRequest helpers ──────────────────────────────────────────────────
 
+bool HeaderNameLess::operator()(const std::string& a, const std::string& b) const {
+  // Header names are ASCII: no locale in the comparison
+  const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; };
+  return std::ranges::lexicographical_compare(a, b, {}, lower, lower);
+}
+
 bool AuthHttpRequest::hasHeader(const std::string& name) const {
   return headers.contains(name);
 }
 
 std::string AuthHttpRequest::getHeader(const std::string& name) const {
-  const auto it = headers.find(name);
-  return it != headers.end() ? it->second : "";
+  const auto it = headers.lower_bound(name); // the first of them, when it's repeated
+  return it != headers.end() && !HeaderNameLess{}(name, it->first) ? it->second : "";
 }
 
 // ─── Construction ─────────────────────────────────────────────────────────────

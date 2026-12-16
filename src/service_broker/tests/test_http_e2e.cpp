@@ -323,6 +323,10 @@ TEST_F(HttpE2ETest, Auth_ValidApiKey_RequestProceeds) {
   auto res = httpPostWithHeader("/invoke/auth-echo", "{}", headers);
   ASSERT_TRUE(res);
   EXPECT_EQ(res->status, 200);
+  const auto lowerCase =
+      httpPostWithHeader("/invoke/auth-echo", "{}", {{"authorization", "Bearer secret-key-abc"}});
+  ASSERT_TRUE(lowerCase);
+  EXPECT_EQ(lowerCase->status, 200);
 
   rapidjson::Document doc = parseBody(res->body);
   ASSERT_FALSE(doc.HasParseError());
