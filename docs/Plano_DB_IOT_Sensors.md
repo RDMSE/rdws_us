@@ -34,6 +34,8 @@ Este arquivo descreve o modelo de dados para o sistema de análise de sensores I
     - installation_date : TIMESTAMPTZ
     - status : ENUM('active', 'inactive', 'maintenance') NOT NULL DEFAULT 'active'
     - location : POINT (PostGIS)
+    - location_manual : BOOLEAN NOT NULL DEFAULT false — posição gravada pela API, que a enviada
+      pelo device não troca (V27)
     - is_simulated : BOOLEAN NOT NULL DEFAULT false — imutável depois de criado (V7)
     - last_seen : TIMESTAMPTZ — hora de chegada do último dado aceito, gravada pelo
       `ReadingWriterService` (V14, `Plano_Telemetria.md` Fase 3)

@@ -51,7 +51,9 @@ public:
     listedField = fieldPublicId;
     return {};
   }
-  std::optional<Device> findById(const std::string&) override { return std::nullopt; }
+  std::optional<Device> findById(const std::string& id) override {
+    return id == "12" ? std::optional(Device{.id = id}) : std::nullopt;
+  }
   std::optional<Device> findByPublicId(const std::string&) override { return std::nullopt; }
   DeviceIds create(const DeviceCreate& data) override {
     created = data;
@@ -60,7 +62,8 @@ public:
   bool update(const std::string& publicId, const DeviceUpdate&) override {
     return publicId == kDevice;
   }
-  bool updateLocation(const std::string&, const std::string&) override { return true; }
+  bool typedLocation = false; // set through the API: what the device sends is refused
+  bool updateLocation(const std::string&, const std::string&) override { return !typedLocation; }
   bool remove(const std::string& publicId) override { return publicId == kDevice; }
   std::vector<SimulatedSensor> findSimulatedSensorsByDeviceId(const std::string&) override {
     return {};
@@ -164,4 +167,16 @@ TEST(DeviceService, FirstDeclaration_ReadsTelemetryByTheInternalId) {
             "2026-12-04T10:20:28Z");
   EXPECT_EQ(f.telemetry.askedFor, "12");
   EXPECT_EQ(f.telemetry.firstAsked, "88617c1940aa8b12@2026-12-04T09:23:00Z");
+}
+
+TEST(DeviceService, UpdateLocation_TellsWhetherThePositionSentWasStored) {
+  Fixture f;
+  auto result = f.svc.updateLocation("12", "POINT(1 2)");
+  ASSERT_TRUE(result.isSuccess());
+  EXPECT_TRUE(result.getData());
+  f.repo.typedLocation = true;
+  result = f.svc.updateLocation("12", "POINT(1 2)");
+  ASSERT_TRUE(result.isSuccess()); // not an error: the pack is fine
+  EXPECT_FALSE(result.getData());
+  EXPECT_EQ(f.svc.updateLocation("13", "POINT(1 2)").getStatusCode(), 404);
 }

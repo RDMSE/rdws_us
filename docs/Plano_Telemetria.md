@@ -121,7 +121,7 @@ prefixo `<device_id>/` contra a PSK (D4) e classifica o restante:
   | `fw_version`    | `vs` | texto             | `git describe` do build                   |
   | `fw_build`      | `vs` | texto             | Início do GNU build ID, acha o `.elf`     |
   | `crash_*`       | —    | evento            | Registro de falha, em pack próprio (§10 do plano do firmware): `crash_boot`, `crash_build`, `crash_reason`, `crash_code`, `crash_pc`, `crash_lr`, `crash_uptime_s`, `crash_lost`, `crash_msg` |
-  | `lat` / `lon`   | `v`  | graus (WGS84)     | Posição; o par mais recente do pack vira `devices.location` (RDWS-165) |
+  | `lat` / `lon`   | `v`  | graus (WGS84)     | Posição; o par mais recente do pack vira `devices.location` (RDWS-165), a menos que ela tenha sido gravada pela API (RDWS-336) |
   | `trg`           | `v`  | bitmask           | Edge triggers em violação, bit *i* = `triggers[i]` da config que o mesmo pack declara em `cfg_version`; só com regras (firmware, passo 8, 2026-11-09) |
   | `cfg_rej`       | `v`  | versão            | Última versão de config que o firmware recusou; só enquanto houver uma (2026-11-09) |
   | `clk_adj`       | `v`  | s                 | Última correção do RTC pelo SNTP (positiva = o RTC estava atrasado); só no pacote seguinte a ela (2026-11-24) |

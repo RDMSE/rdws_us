@@ -12,6 +12,7 @@ target_link_libraries(device_service PRIVATE
     rdws_shared_database
     rdws_shared_config
     rdws_shared_crypto
+    rdws_shared_geo
 )
 
 target_include_directories(device_service PRIVATE

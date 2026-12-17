@@ -7,7 +7,8 @@ namespace rdws::device {
 
 static constexpr auto kSelectCols =
     "SELECT id, public_id, field_id, field_public_id, name, type, status, installation_date, "
-    "ST_AsText(location) AS location, elevation_m, elevation_source::text AS elevation_source, "
+    "ST_AsText(location) AS location, location_manual, elevation_m, "
+    "elevation_source::text AS elevation_source, "
     "is_simulated, created_at, updated_at, updated_by, "
     "liveness.last_seen, liveness.expected_interval_s, liveness.silent, "
     "EXISTS (SELECT 1 FROM device_credentials credential "
@@ -27,6 +28,7 @@ Device DeviceRepository::deviceFromRow(rdws::database::IResultSet& rs) {
   d.status = rs.getString("status");
   d.installationDate = rs.isNull("installation_date") ? "" : rs.getString("installation_date");
   d.location = rs.isNull("location") ? "" : rs.getString("location");
+  d.locationManual = rs.getBool("location_manual");
   if (!rs.isNull("elevation_m")) {
     d.elevationM = rs.getDouble("elevation_m");
     d.elevationSource = rs.getString("elevation_source");
@@ -102,6 +104,14 @@ DeviceIds DeviceRepository::create(const DeviceCreate& data) {
     placeholders.push_back("$" + std::to_string(params.size()));
   }
 
+  if (!data.locationWkt.empty()) {
+    columns.emplace_back("location");
+    params.push_back(data.locationWkt);
+    placeholders.push_back("ST_GeomFromText($" + std::to_string(params.size()) + ", 4326)");
+    columns.emplace_back("location_manual");
+    placeholders.emplace_back("true");
+  }
+
   std::string query = "INSERT INTO devices (";
   for (size_t i = 0; i < columns.size(); ++i) {
     query += (i > 0 ? ", " : "") + columns[i];
@@ -139,6 +149,15 @@ bool DeviceRepository::update(const std::string& publicId, const DeviceUpdate& d
       query += ", name=NULL";
     }
   }
+  if (data.location) {
+    if (*data.location) {
+      params.push_back(**data.location);
+      query += ", location=ST_GeomFromText($" + std::to_string(params.size()) +
+               ", 4326), location_manual=true";
+    } else {
+      query += ", location=NULL, location_manual=false";
+    }
+  }
   params.push_back(publicId);
   query += " WHERE public_id=$" + std::to_string(params.size()) + " RETURNING id";
   // execCommand can't tell "no such device" from success; RETURNING can
@@ -148,9 +167,12 @@ bool DeviceRepository::update(const std::string& publicId, const DeviceUpdate& d
 
 bool DeviceRepository::updateLocation(const std::string& id, const std::string& locationWkt) {
   const std::string query = "UPDATE devices SET location=ST_SetSRID(ST_GeomFromText($1),4326), "
-                            "updated_at=now() WHERE id=$2";
+                            "location_manual=false, updated_at=now() "
+                            "WHERE id=$2 AND NOT (location_manual AND location IS NOT NULL) "
+                            "RETURNING id";
   const std::vector<std::string> params = {locationWkt, id};
-  return db_.execCommand(query, params);
+  auto rs = db_.execQuery(query, params);
+  return rs->next();
 }
 
 bool DeviceRepository::remove(const std::string& publicId) {

@@ -12,6 +12,7 @@
 using rdws::geo::kMaxOutlinePoints;
 using rdws::geo::Outline;
 using rdws::geo::outlineFromGeoJson;
+using rdws::geo::pointFromRequest;
 using rdws::geo::readCreate;
 using rdws::geo::readUpdate;
 
@@ -123,4 +124,17 @@ TEST(OutlineInput, AnUpdateTellsAbsentFromNull) {
   EXPECT_FALSE(cleared.area->has_value());
   doc.Parse(R"({"geometry":{"type":"Polygon","coordinates":[]}})");
   EXPECT_NE(readUpdate(doc).problem, "");
+}
+
+TEST(PointFromRequest, LongitudeFirstAndOnlyAWholeOne) {
+  const auto point = [](const std::string& json) {
+    rapidjson::Document doc;
+    doc.Parse(json.c_str());
+    return pointFromRequest(doc);
+  };
+  EXPECT_EQ(point(R"({"location":{"lat":-22.9,"lng":-47}})"), "POINT(-47.000000 -22.900000)");
+  for (const std::string json : {"{}", R"({"location":null})", R"({"location":{"lat":1}})",
+                                 R"({"location":{"lat":"1","lng":2}})"}) {
+    EXPECT_EQ(point(json), "") << json;
+  }
 }

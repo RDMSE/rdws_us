@@ -41,6 +41,14 @@ const std::string DEVICE_CREATE_SCHEMA = R"({
             },
             "is_simulated": {
                 "type": "boolean"
+            },
+            "location": {
+                "type": "object",
+                "properties": {
+                    "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+                    "lng": { "type": "number", "minimum": -180, "maximum": 180 }
+                },
+                "required": ["lat", "lng"]
             }
         },
         "required": ["field_id", "type"]
@@ -69,6 +77,14 @@ const std::string DEVICE_UPDATE_SCHEMA = R"({
                 "type": ["number", "null"],
                 "minimum": -500,
                 "maximum": 9000
+            },
+            "location": {
+                "type": ["object", "null"],
+                "properties": {
+                    "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+                    "lng": { "type": "number", "minimum": -180, "maximum": 180 }
+                },
+                "required": ["lat", "lng"]
             }
         },
         "required": ["type", "status"]
