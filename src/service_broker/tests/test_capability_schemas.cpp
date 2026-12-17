@@ -125,6 +125,24 @@ TEST(CapabilitySchemas, FarmLocationIsAWholePlaceOnTheMap) {
   }
 }
 
+TEST(CapabilitySchemas, DeviceLocationIsAWholePlaceAndOnlyAnUpdateClearsIt) {
+  const auto device = [](const std::string& location) {
+    return R"({"field_id":")" + kId + R"(","type":"other","status":"active","location":)" +
+           location + "}";
+  };
+  for (const std::string capability : {"device.create", "device.update"}) {
+    EXPECT_EQ(refused(capability, device(R"({"lat":-22.9,"lng":-47.1})")), "") << capability;
+    for (const std::string location :
+         {R"({"lat":90.1,"lng":0})", R"({"lat":0,"lng":-181})", R"({"lat":1})", "{}",
+          R"({"lat":"1","lng":"2"})", "\"here\""}) {
+      EXPECT_NE(refused(capability, device(location)).find("location"), std::string::npos)
+          << capability << " " << location;
+    }
+  }
+  EXPECT_EQ(refused("device.update", device("null")), "");
+  EXPECT_NE(refused("device.create", device("null")), "");
+}
+
 TEST(CapabilitySchemas, ConfigVersionIsOptionalAndAPositiveInteger) {
   const auto withVersion = [](const std::string& version) {
     return refused("device_config.update", R"({"config":{},"version":)" + version + "}");

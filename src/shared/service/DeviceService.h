@@ -30,8 +30,9 @@ public:
   // 404 when no device has that public id
   [[nodiscard]] rdws::types::OperationResult update(const std::string& publicId,
                                                     const DeviceUpdate& data);
-  // By the internal id (IngestionService, device.update_location)
-  [[nodiscard]] rdws::types::OperationResult updateLocation(const std::string& id,
+  // By the internal id (IngestionService, device.update_location). The position the device sent:
+  // false, and not an error, when it has one set through the API, which stays.
+  [[nodiscard]] rdws::types::ServiceResult<bool> updateLocation(const std::string& id,
                                                             const std::string& locationWkt);
   [[nodiscard]] rdws::types::OperationResult remove(const std::string& publicId);
   // Latest diagnostics snapshot of a device found by the caller; an empty optional when it

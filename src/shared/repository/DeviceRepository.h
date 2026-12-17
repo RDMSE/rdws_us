@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../database/idatabase.h"
+#include "../geo/area.h"
 
 #include <optional>
 #include <string>
@@ -21,6 +22,7 @@ struct Device {
   std::string status;
   std::string installationDate; // empty if NULL
   std::string location;         // WKT or empty
+  bool locationManual = false;  // set through the API, not sent by the device
   std::optional<double> elevationM;           // V17, D7 of Plano_Indices_Derivados.md
   std::optional<std::string> elevationSource; // "dem", "gps" or "manual"; set with elevationM
   bool isSimulated = false;
@@ -41,6 +43,7 @@ struct DeviceCreate {
   std::string type;
   std::string status;           // defaults to "active" if empty
   std::string installationDate; // empty = NULL
+  std::string locationWkt;      // empty = none
   bool isSimulated = false;     // immutable after creation (DB trigger enforced)
   std::string updatedBy;
 };
@@ -70,6 +73,8 @@ struct DeviceUpdate {
   std::optional<std::optional<double>> elevationM;
   // Absent = keep; an empty inner optional = clear
   std::optional<std::optional<std::string>> name;
+  // WKT. One set here stays, whatever the device sends, until it's cleared.
+  rdws::geo::Change location;
 };
 
 class IDeviceRepository {
@@ -88,6 +93,7 @@ public:
   // Narrow, single-field update (location only) - lets a low-privilege caller like
   // IngestionService report device position without needing type/status (device.update
   // requires both). Mirrors the device_credential.* internal-capability pattern.
+  // false = not stored: the device has a position set through the API.
   [[nodiscard]] virtual bool updateLocation(const std::string& id,
                                             const std::string& locationWkt) = 0;
   // false = no device with that public id

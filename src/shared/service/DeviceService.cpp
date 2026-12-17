@@ -61,15 +61,12 @@ OperationResult DeviceService::update(const std::string& publicId, const DeviceU
   return OperationResult::success(OperationStatus{.ok = true, .message = "Updated"});
 }
 
-OperationResult DeviceService::updateLocation(const std::string& id,
-                                              const std::string& locationWkt) {
+ServiceResult<bool> DeviceService::updateLocation(const std::string& id,
+                                                  const std::string& locationWkt) {
   if (!repo_.findById(id)) {
-    return OperationResult::error("Device not found for id " + id, 404);
+    return ServiceResult<bool>::error("Device not found for id " + id, 404);
   }
-  if (!repo_.updateLocation(id, locationWkt)) {
-    return OperationResult::error("Failed to update device location", 500);
-  }
-  return OperationResult::success(OperationStatus{.ok = true, .message = "Updated"});
+  return ServiceResult<bool>::success(repo_.updateLocation(id, locationWkt));
 }
 
 OperationResult DeviceService::remove(const std::string& publicId) {

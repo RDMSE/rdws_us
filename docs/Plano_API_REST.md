@@ -84,6 +84,11 @@ O contorno e a área seguem as mesmas regras da fazenda, descritas no FarmServic
 `name` é opcional (até 100 caracteres, pode repetir) e vem como `null` quando não há nome. No `PUT`,
 omitir `name` mantém o atual e `null` apaga, como `elevation_m`.
 
+`location` (`lat` e `lng`) é opcional no `POST` e no `PUT` (RDWS-336). No `PUT`, omitir mantém e `null`
+apaga. Uma posição gravada assim fica: as coordenadas que o device mandar depois são ignoradas, com uma
+linha no log, até ela ser apagada. Os `GET` devolvem `location` em WKT e `location_source`: `manual`,
+`device` (a que ele mandou) ou `null`, sem posição.
+
 Os dois `GET` trazem `has_active_key`: `false` se a chave foi revogada, ou se o device nunca teve uma
 (cadastrado antes das credenciais). Nos dois casos `credential/rotate` responde `404`, e só recriando o
 device ele ganha outra chave. A chave e a identidade nunca saem aqui.

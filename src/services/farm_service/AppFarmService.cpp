@@ -45,19 +45,6 @@ using json::JsonObj;
 
 namespace {
 
-std::string parseLocationWkt(const rapidjson::Document& req) {
-  const auto* location = json::getObject(req, "location");
-  if (location == nullptr) {
-    return {};
-  }
-  const auto lat = json::getNumber(*location, "lat");
-  const auto lng = json::getNumber(*location, "lng");
-  if (!lat.has_value() || !lng.has_value()) {
-    return {};
-  }
-  return "POINT(" + std::to_string(lng.value()) + " " + std::to_string(lat.value()) + ")";
-}
-
 rapidjson::Value farmToJson(const Farm& f, rapidjson::Document::AllocatorType& alloc) {
   JsonObj obj(alloc);
   obj.set("id", f.publicId)
@@ -226,7 +213,7 @@ private:
 
     const FarmCreate data{
         .name = name,
-        .locationWkt = parseLocationWkt(req),
+        .locationWkt = rdws::geo::pointFromRequest(req),
         .timezone = json::getString(req, "timezone").value_or(std::string{}),
         .area = std::move(input.area),
         .outline = std::move(input.outline),
@@ -272,7 +259,7 @@ private:
 
     const FarmUpdate data{
         .name = name,
-        .locationWkt = parseLocationWkt(req),
+        .locationWkt = rdws::geo::pointFromRequest(req),
         .timezone = json::getString(req, "timezone").value_or(std::string{}),
         .updatedBy = json::getActorSubjectOrDefault(req),
         .outline = std::move(input.outline),

@@ -29,6 +29,9 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   que a estação recebe não mudam ([RDWS-322]).
 
 ### Adicionado
+- `POST` e `PUT /devices` aceitam a posição em `location` (`lat` e `lng`), que antes só o próprio device
+  mudava. Ela vale até ser apagada com `null`, mesmo que o device mande coordenadas. Os `GET` trazem
+  `location_source` (`manual`, `device` ou `null`). Migration V27 ([RDWS-336]).
 - A fazenda ganha contorno e área, com as mesmas regras do campo, e os dois aceitam um contorno em
   várias partes (`MultiPolygon` GeoJSON). Partes que se sobrepõem ou dividem uma borda dão `400`.
   Migration V26 ([RDWS-334]).
@@ -486,6 +489,7 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-323]: https://github.com/RDMSE/rdws_us/issues/323
 [RDWS-326]: https://github.com/RDMSE/rdws_us/issues/326
 [RDWS-327]: https://github.com/RDMSE/rdws_us/issues/327
+[RDWS-336]: https://github.com/RDMSE/rdws_us/issues/336
 [RDWS-334]: https://github.com/RDMSE/rdws_us/issues/334
 [RDWS-332]: https://github.com/RDMSE/rdws_us/issues/332
 [RDWS-330]: https://github.com/RDMSE/rdws_us/issues/330

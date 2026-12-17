@@ -119,6 +119,21 @@ Outline outlineFromGeoJson(const rapidjson::Value& geometry) {
                          : refused(std::move(problem));
 }
 
+std::string pointFromRequest(const rapidjson::Value& request) {
+  const auto location = request.FindMember("location");
+  if (location == request.MemberEnd() || !location->value.IsObject()) {
+    return {};
+  }
+  const auto lat = location->value.FindMember("lat");
+  const auto lng = location->value.FindMember("lng");
+  if (lat == location->value.MemberEnd() || !lat->value.IsNumber() ||
+      lng == location->value.MemberEnd() || !lng->value.IsNumber()) {
+    return {};
+  }
+  return "POINT(" + std::to_string(lng->value.GetDouble()) + " " +
+         std::to_string(lat->value.GetDouble()) + ")";
+}
+
 CreateInput readCreate(const rapidjson::Value& request) {
   CreateInput input;
   if (const auto geometry = request.FindMember("geometry"); geometry != request.MemberEnd()) {

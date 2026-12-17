@@ -18,6 +18,7 @@
 #include "../../shared/config/config.h"
 #include "../../shared/crypto/credential_cipher.h"
 #include "../../shared/database/postgresql_database.h"
+#include "../../shared/geo/outline.h"
 #include "../../shared/repository/DeviceCredentialRepository.h"
 #include "../../shared/repository/DeviceRepository.h"
 #include "../../shared/service/DeviceCredentialService.h"
@@ -125,6 +126,9 @@ rapidjson::Value deviceToJson(const Device& d, rapidjson::Document::AllocatorTyp
   if (!d.location.empty()) {
     obj.set("location", d.location);
   }
+  obj.setOrNull("location_source",
+                d.location.empty() ? std::nullopt
+                                   : std::optional<std::string>(d.locationManual ? "manual" : "device"));
   // Always present (null when unknown): the derived indices read them (V17)
   obj.setOrNull("elevation_m", d.elevationM)
       .setOrNull("elevation_source", d.elevationSource);
@@ -388,6 +392,7 @@ private:
                             .type = type,
                             .status = status,
                             .installationDate = installationDate,
+                            .locationWkt = rdws::geo::pointFromRequest(req),
                             .isSimulated = isSimulated,
                             .updatedBy = json::getActorSubjectOrDefault(req)};
 
@@ -479,6 +484,14 @@ private:
     if (req.HasMember("name")) {
       data.name = json::getString(req, "name");
     }
+    // location: absent = keep, null = clear, a whole one (the request schema sees to it) = set
+    if (const auto location = req.FindMember("location"); location != req.MemberEnd()) {
+      const auto wkt = rdws::geo::pointFromRequest(req);
+      if (!location->value.IsNull() && wkt.empty()) {
+        return ResponseHelper::returnErrorDoc("Invalid field: location needs lat and lng", 400);
+      }
+      data.location.emplace(wkt.empty() ? std::nullopt : std::optional(wkt));
+    }
     auto t = ctx.profiler.scoped("db.query");
     const auto result = svc.update(id, data);
     return result.isSuccess()
@@ -541,6 +554,10 @@ private:
 
     auto t = ctx.profiler.scoped("db.query");
     const auto result = svc.updateLocation(*deviceId, *locationWkt);
+    if (result.isSuccess() && !result.getData()) {
+      logger::info("DeviceService: position ignored, the one set through the API stays",
+                   "device_id=" + *deviceId);
+    }
     return result.isSuccess()
                ? ResponseHelper::returnSuccessDoc()
                : ResponseHelper::returnErrorDoc(result.getErrorMessage(), result.getStatusCode());

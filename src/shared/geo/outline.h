@@ -25,6 +25,9 @@ struct Outline {
 // (IOutlineChecker).
 [[nodiscard]] Outline outlineFromGeoJson(const rapidjson::Value& geometry);
 
+// The "location" of a request, {"lat", "lng"}, as WKT; empty if it isn't there or isn't whole
+[[nodiscard]] std::string pointFromRequest(const rapidjson::Value& request);
+
 // The "geometry" and "area_ha" of a create (empty = not given) and of an update. The problem is
 // the whole message for the API's answer.
 struct CreateInput {
