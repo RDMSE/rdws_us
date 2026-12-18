@@ -577,13 +577,16 @@ void ServiceClient::handleRequest(const rapidjson::Document& message) {
 
   std::scoped_lock lock(requestThreadsMutex_);
   // Reap finished workers so the vector doesn't grow unbounded across the client's
-  // lifetime.
-  for (auto& w : requestThreads_) {
-    if (w.done->load() && w.thread.joinable()) {
-      w.thread.join();
+  // lifetime. `done` is read once per worker: one that finishes after its turn waits for
+  // the next request, since erasing a thread that wasn't joined aborts the process.
+  for (auto it = requestThreads_.begin(); it != requestThreads_.end();) {
+    if (it->done->load()) {
+      it->thread.join();
+      it = requestThreads_.erase(it);
+    } else {
+      ++it;
     }
   }
-  std::erase_if(requestThreads_, [](const RequestWorker& w) { return w.done->load(); });
 
   ++currentLoad_;
   requestThreads_.push_back(RequestWorker{std::thread(std::move(worker)), done});
