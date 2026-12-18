@@ -9,6 +9,7 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
 
 | `rdws_us` | API (`apiVersion`) | Schema (Flyway) | `rdws_web` | Estação (`rdws_weather_node`) |
 |---|---|---|---|---|
+| v0.6.0 | 5 | V27 | `main` de 2026-12-18 (ainda sem versões) | SenML JSON, CoAP Content-Format 110 (`Plano_Telemetria.md`); OTA com MCUboot e `ota` declarado (`Plano_OTA.md`) |
 | v0.5.0 | 3 | V24 | — (não iniciado) | SenML JSON, CoAP Content-Format 110 (`Plano_Telemetria.md`); OTA com MCUboot e `ota` declarado (`Plano_OTA.md`) |
 | v0.4.2 | 2 | V22 | — (não iniciado) | SenML JSON, CoAP Content-Format 110 (`Plano_Telemetria.md`) |
 | v0.4.1 | 2 | V22 | — (não iniciado) | SenML JSON, CoAP Content-Format 110 (`Plano_Telemetria.md`) |
@@ -17,9 +18,23 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
 | v0.2.0 | 2 | V22 | — (não iniciado) | SenML JSON, CoAP Content-Format 110 (`Plano_Telemetria.md`) |
 | v0.1.0 | 1 | V16 | — (não iniciado) | SenML JSON, CoAP Content-Format 110 (`Plano_Telemetria.md`) |
 
-## [Não lançado]
+## [v0.6.0] — 2026-12-18
 
-`apiVersion` 5.
+O que o console web precisava (nome e último contato dos devices, config da estação com detecção de
+conflito, leituras por período, contornos de fazendas e campos, posição do device), `apiVersion` 5, a
+rotação dos segredos de infraestrutura e a correção de um serviço que podia abortar com requisições em
+paralelo. Schema até V27.
+
+**Ao atualizar:**
+- Quem lê ou grava campos (`/fields`) passa a usar `area_ha` no lugar de `area`.
+- Quem grava a config da estação manda o UUID do sensor em `onboard[].sensor_id`; o número interno dá
+  `400`.
+- Passam a dar `400`: a área mandada como texto, um `type` ou `status` que não existe e um `status` vazio.
+- Quem lê o `/health` encontra `uptimeSec` no lugar de `uptimeEpochSec`.
+- O nó do RabbitMQ passa a ter nome fixo. Num ambiente que já existe, o primeiro deploy começa com a pasta
+  de dados vazia: esvazie as filas antes e recrie depois os usuários e as policies feitos à mão. No QA
+  isso já foi feito.
+- As migrations V25 a V27 rodam no deploy.
 
 ### Alterado
 - **`apiVersion` 5.** A área do campo passa a se chamar `area_ha`, para dizer a unidade (hectares), nas
