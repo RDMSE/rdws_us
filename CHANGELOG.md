@@ -78,6 +78,8 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
   `auth_service` e zera com um login correto ([RDWS-308]).
 
 ### Corrigido
+- Um serviço podia abortar se uma requisição terminasse no momento exato em que o `ServiceClient`
+  limpava as já concluídas. Aparecia com muitas requisições em paralelo ([RDWS-338]).
 - O gateway aceita os nomes dos cabeçalhos HTTP em qualquer caixa: `authorization` em minúsculas, como
   alguns clientes e proxies mandam, dava `401` com um token válido ([RDWS-326]).
 - Números inteiros em `area` (`POST /fields`) e em `location` (`POST` e `PUT /farms`) eram descartados
@@ -489,6 +491,7 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-323]: https://github.com/RDMSE/rdws_us/issues/323
 [RDWS-326]: https://github.com/RDMSE/rdws_us/issues/326
 [RDWS-327]: https://github.com/RDMSE/rdws_us/issues/327
+[RDWS-338]: https://github.com/RDMSE/rdws_us/issues/338
 [RDWS-336]: https://github.com/RDMSE/rdws_us/issues/336
 [RDWS-334]: https://github.com/RDMSE/rdws_us/issues/334
 [RDWS-332]: https://github.com/RDMSE/rdws_us/issues/332

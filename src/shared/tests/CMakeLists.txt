@@ -413,3 +413,15 @@ target_link_libraries(shared_service_client_heartbeat_tests PRIVATE
 gtest_discover_tests(shared_service_client_heartbeat_tests
     PROPERTIES TIMEOUT 30 # fake broker over a UNIX socket, a few seconds each
 )
+
+add_executable(shared_service_client_requests_tests
+    test_service_client_requests.cpp
+)
+target_link_libraries(shared_service_client_requests_tests PRIVATE
+    rdws_broker_client
+    gtest_main
+    gtest
+)
+gtest_discover_tests(shared_service_client_requests_tests
+    PROPERTIES TIMEOUT 60 # thousands of requests over a UNIX socket
+)
