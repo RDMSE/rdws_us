@@ -12,6 +12,8 @@
 // carries an HTTP caller's identity (403), in case a rule is ever added for them. Services reach
 // them through ServiceClient::invoke (Plano_DeviceCredentials.md). device_credential.provision
 // is not a standalone capability — it only runs atomically inside handleCreate (device.create).
+// A user sees the devices of their farms and changes them as the farm's operator, the farm
+// found through the device's field (docs/Plano_Acesso_Fazendas.md).
 //
 
 #include "../../shared/broker/ServiceClient.h"
@@ -23,10 +25,12 @@
 #include "../../shared/repository/DeviceRepository.h"
 #include "../../shared/service/DeviceCredentialService.h"
 #include "../../shared/service/DeviceService.h"
+#include "../../shared/service/client/FarmServiceClient.h"
 #include "../../shared/service/client/FieldServiceClient.h"
 #include "../../shared/utils/delete_handler.h"
 #include "../../shared/utils/authorization.h"
 #include "../../shared/utils/capability_router.h"
+#include "../../shared/utils/farm_access.h"
 #include "../../shared/utils/json_helper.h"
 #include "../../shared/utils/lambda_params_helper.h"
 #include "../../shared/utils/profiler.h"
@@ -59,6 +63,7 @@ using rdws::utils::isNumericId;
 using rdws::utils::isUuid;
 using rdws::utils::ResponseHelper;
 using json::JsonObj;
+using rdws::utils::FarmRole;
 
 namespace {
 
@@ -171,6 +176,8 @@ private:
   std::mutex dbMutex_;
   DeviceRepository repo_;
   rdws::field::FieldServiceClient fieldValidator_;
+  // The caller's role on the device's farm
+  rdws::farm::FarmServiceClient farmAccess_;
   rdws::device_telemetry::DeviceTelemetryRepository telemetryRepo_;
   rdws::device::DeviceService svc_;
 
@@ -192,7 +199,8 @@ private:
 public:
   AppDeviceService(const std::string& serviceId, const std::string& machineName, std::string broker,
                    const std::string& credentialEncryptionKey)
-      : gatewayAddress(std::move(broker)), repo_(db_), fieldValidator_(client), telemetryRepo_(db_),
+      : gatewayAddress(std::move(broker)), repo_(db_), fieldValidator_(client), farmAccess_(client),
+        telemetryRepo_(db_),
         svc_(repo_, fieldValidator_, telemetryRepo_),
         credentialCipher_(credentialEncryptionKey), credentialRepo_(db_),
         credentialSvc_(credentialRepo_, credentialCipher_) {
@@ -227,23 +235,46 @@ public:
         // Internal-only: when a device first declared a firmware build, for the soak of a
         // rollout wave (firmware_service, Plano_OTA.md O17).
         "device.firmware_since",
+        // Internal-only: the devices under some farms, for sensor_service's list
+        "device.in_farms",
     };
 
     deviceHandlers_ = {
-        {"device.list", handleList},
-        {"device.get", handleGet},
+        {"device.list", [this](const rdws::utils::CapabilityContext& ctx,
+                               rdws::device::DeviceService& svc) { return handleList(ctx, svc); }},
+        {"device.get", [this](const rdws::utils::CapabilityContext& ctx,
+                              rdws::device::DeviceService& svc) { return handleGet(ctx, svc); }},
         {"device.create", [this](const rdws::utils::CapabilityContext& ctx,
                                  rdws::device::DeviceService& svc) {
            return handleCreate(ctx, svc);
          }},
-        {"device.update", handleUpdate},
+        {"device.update", [this](const rdws::utils::CapabilityContext& ctx,
+                                 rdws::device::DeviceService& svc) {
+           return handleUpdate(ctx, svc);
+         }},
         {"device.update_location", handleUpdateLocation},
-        {"device.diagnostics", handleDiagnostics},
+        {"device.diagnostics", [this](const rdws::utils::CapabilityContext& ctx,
+                                      rdws::device::DeviceService& svc) {
+           return handleDiagnostics(ctx, svc);
+         }},
         {"device.delete",
-             [this](const rdws::utils::CapabilityContext& ctx, rdws::device::DeviceService&) {
-               return rdws::utils::handleDeleteWithPreview(ctx, db_, DeletionScope::Device, "Device");
+             [this](const rdws::utils::CapabilityContext& ctx, rdws::device::DeviceService& svc) {
+               return rdws::utils::handleDeleteWithPreview(
+                   ctx, db_, DeletionScope::Device, "Device", [&](bool preview) {
+                     const auto id =
+                         rdws::utils::LambdaParamsHelper::getPathParam(ctx.request, "id");
+                     const auto device = isUuid(id) ? svc.findByPublicId(id) : std::nullopt;
+                     return device ? checkDevice(ctx.request, *device,
+                                                 preview ? FarmRole::Viewer : FarmRole::Operator)
+                                   : std::nullopt;
+                   });
              }},
-        {"device.ref", handleRef},
+        {"device.ref", [this](const rdws::utils::CapabilityContext& ctx,
+                              rdws::device::DeviceService& svc) { return handleRef(ctx, svc); }},
+        {"device.in_farms", [this](const rdws::utils::CapabilityContext& ctx,
+                                   rdws::device::DeviceService& svc) {
+           return handleInFarms(ctx, svc);
+         }},
         {"device.firmware_since", handleFirmwareSince},
     };
     credentialHandlers_ = {
@@ -310,8 +341,30 @@ private:
     }
   }
 
-  static rapidjson::Document handleList(const rdws::utils::CapabilityContext& ctx,
-                                        rdws::device::DeviceService& svc) {
+  // The caller needs `need` on the farm of the field `fieldPublicId`
+  [[nodiscard]] std::optional<rapidjson::Document> checkField(const rapidjson::Value& req,
+                                                              const std::string& fieldPublicId,
+                                                              FarmRole need) {
+    if (rdws::utils::unrestricted(req)) {
+      return std::nullopt;
+    }
+    const auto field = fieldValidator_.resolve(fieldPublicId);
+    if (!field.found) {
+      return ResponseHelper::returnErrorDoc(
+          field.statusCode == 404 ? "Field not found" : field.errorMessage, field.statusCode);
+    }
+    return rdws::utils::checkFarm(req, farmAccess_, field.farmPublicId, need);
+  }
+
+  [[nodiscard]] std::optional<rapidjson::Document>
+  checkDevice(const rapidjson::Value& req, const Device& device, FarmRole need) {
+    return checkField(req, device.fieldPublicId, need);
+  }
+
+  // With field_id, that field's devices (403 without access to its farm); without, the devices
+  // of the farms the caller sees
+  rapidjson::Document handleList(const rdws::utils::CapabilityContext& ctx,
+                                 rdws::device::DeviceService& svc) {
     const auto& req = ctx.request;
     const std::string fieldId =
         rdws::utils::LambdaParamsHelper::getStringQueryParam(req, "field_id");
@@ -319,26 +372,49 @@ private:
       return ResponseHelper::returnErrorDoc("Invalid field: field_id must be a UUID", 400);
     }
 
-    const auto result = [&] {
-      auto t = ctx.profiler.scoped("db.query");
-      return svc.findAll(fieldId);
-    }();
-    if (result.isError()) {
-      return ResponseHelper::returnErrorDoc(result.getErrorMessage(), result.getStatusCode());
+    std::vector<Device> devices;
+    if (!fieldId.empty()) {
+      if (auto denied = checkField(req, fieldId, FarmRole::Viewer)) {
+        return std::move(*denied);
+      }
+      const auto result = [&] {
+        auto t = ctx.profiler.scoped("db.query");
+        return svc.findAll(fieldId);
+      }();
+      if (result.isError()) {
+        return ResponseHelper::returnErrorDoc(result.getErrorMessage(), result.getStatusCode());
+      }
+      devices = result.getData();
+    } else {
+      const auto scope = rdws::utils::farmScopeOf(req, farmAccess_);
+      if (scope.isError()) {
+        return ResponseHelper::returnErrorDoc(scope.getErrorMessage(), scope.getStatusCode());
+      }
+      if (scope.getData().all) {
+        auto t = ctx.profiler.scoped("db.query");
+        devices = svc.findAll().getData();
+      } else {
+        const auto fields = fieldValidator_.inFarms(scope.getData().farms);
+        if (fields.isError()) {
+          return ResponseHelper::returnErrorDoc(fields.getErrorMessage(), fields.getStatusCode());
+        }
+        auto t = ctx.profiler.scoped("db.query");
+        devices = svc.findInFields(fields.getData());
+      }
     }
 
     auto t = ctx.profiler.scoped("json.serialize");
     return ResponseHelper::returnDataDoc([&](auto& alloc) {
       rapidjson::Value arr(rapidjson::kArrayType);
-      for (const auto& d : result.getData()) {
+      for (const auto& d : devices) {
         arr.PushBack(deviceToJson(d, alloc), alloc);
       }
       return arr;
     });
   }
 
-  static rapidjson::Document handleGet(const rdws::utils::CapabilityContext& ctx,
-                                       rdws::device::DeviceService& svc) {
+  rapidjson::Document handleGet(const rdws::utils::CapabilityContext& ctx,
+                                rdws::device::DeviceService& svc) {
     const auto& req = ctx.request;
     const std::string id = rdws::utils::LambdaParamsHelper::getPathParam(req, "id");
     if (id.empty()) {
@@ -355,6 +431,9 @@ private:
     }();
     if (!device) {
       return ResponseHelper::returnErrorDoc("Device not found", 404);
+    }
+    if (auto denied = checkDevice(req, *device, FarmRole::Viewer)) {
+      return std::move(*denied);
     }
 
     auto t = ctx.profiler.scoped("json.serialize");
@@ -386,6 +465,9 @@ private:
     if (!installationDate.empty() && !isValidInstallationDate(installationDate)) {
       return ResponseHelper::returnErrorDoc(
           "Invalid field: installation_date must be an ISO 8601 date or timestamp", 400);
+    }
+    if (auto denied = checkField(req, fieldId, FarmRole::Operator)) {
+      return std::move(*denied);
     }
     const DeviceCreate data{.fieldPublicId = fieldId,
                             .name = json::getString(req, "name"),
@@ -449,8 +531,8 @@ private:
         201);
   }
 
-  static rapidjson::Document handleUpdate(const rdws::utils::CapabilityContext& ctx,
-                                          rdws::device::DeviceService& svc) {
+  rapidjson::Document handleUpdate(const rdws::utils::CapabilityContext& ctx,
+                                   rdws::device::DeviceService& svc) {
     const auto& req = ctx.request;
     const std::string id = rdws::utils::LambdaParamsHelper::getPathParam(req, "id");
     const std::string type = json::getString(req, "type").value_or(std::string{});
@@ -492,6 +574,11 @@ private:
       }
       data.location.emplace(wkt.empty() ? std::nullopt : std::optional(wkt));
     }
+    if (const auto device = svc.findByPublicId(id)) {
+      if (auto denied = checkDevice(req, *device, FarmRole::Operator)) {
+        return std::move(*denied);
+      }
+    }
     auto t = ctx.profiler.scoped("db.query");
     const auto result = svc.update(id, data);
     return result.isSuccess()
@@ -501,8 +588,8 @@ private:
 
   // {"timestamp": "...Z", "data": {...}} — the latest diagnostics snapshot (cfg_version, cfg_rej,
   // boot_count, rssi, fw_version, ...); both null when the device never sent any.
-  static rapidjson::Document handleDiagnostics(const rdws::utils::CapabilityContext& ctx,
-                                               rdws::device::DeviceService& svc) {
+  rapidjson::Document handleDiagnostics(const rdws::utils::CapabilityContext& ctx,
+                                        rdws::device::DeviceService& svc) {
     const auto& req = ctx.request;
     const std::string id = rdws::utils::LambdaParamsHelper::getPathParam(req, "id");
     if (id.empty()) {
@@ -518,6 +605,9 @@ private:
     }();
     if (!device) {
       return ResponseHelper::returnErrorDoc("Device not found", 404);
+    }
+    if (auto denied = checkDevice(req, *device, FarmRole::Viewer)) {
+      return std::move(*denied);
     }
     const auto snapshot = [&] {
       auto t = ctx.profiler.scoped("db.query");
@@ -611,8 +701,8 @@ private:
     });
   }
 
-  static rapidjson::Document handleRef(const rdws::utils::CapabilityContext& ctx,
-                                       rdws::device::DeviceService& svc) {
+  rapidjson::Document handleRef(const rdws::utils::CapabilityContext& ctx,
+                                rdws::device::DeviceService& svc) {
     const auto& req = ctx.request;
     if (json::hasActorIdentity(req)) {
       return ResponseHelper::returnErrorDoc("Forbidden: internal capability", 403);
@@ -636,13 +726,55 @@ private:
     if (!device) {
       return ResponseHelper::returnErrorDoc("Device not found", 404);
     }
+    // The farm too, for the access checks of the services below the device
+    const auto field = fieldValidator_.resolve(device->fieldPublicId);
+    if (!field.found) {
+      return ResponseHelper::returnErrorDoc(field.errorMessage, field.statusCode == 404 ? 502
+                                                                                       : field.statusCode);
+    }
     return ResponseHelper::returnDataDoc([&](auto& alloc) {
       return JsonObj(alloc)
           .set("id", device->id)
           .set("public_id", device->publicId)
           .set("field_id", device->fieldId)
           .set("field_public_id", device->fieldPublicId)
+          .set("farm_public_id", field.farmPublicId)
           .take();
+    });
+  }
+
+  // Internal: the devices under any of {"farm_ids": [UUID...]}, [{id, public_id, field_id}] with
+  // public ids, so that sensor_service can filter its list by the farms a user sees
+  rapidjson::Document handleInFarms(const rdws::utils::CapabilityContext& ctx,
+                                    rdws::device::DeviceService& svc) {
+    const auto& req = ctx.request;
+    if (auto denied = rdws::utils::requireInternal(req)) {
+      return std::move(*denied);
+    }
+    const auto farmIds = rdws::utils::uuidList(req, "farm_ids");
+    if (!farmIds) {
+      return ResponseHelper::returnErrorDoc("Invalid field: farm_ids must be an array of UUIDs",
+                                            400);
+    }
+    const auto fields = fieldValidator_.inFarms(*farmIds);
+    if (fields.isError()) {
+      return ResponseHelper::returnErrorDoc(fields.getErrorMessage(), fields.getStatusCode());
+    }
+    const auto devices = [&] {
+      auto t = ctx.profiler.scoped("db.query");
+      return svc.findInFields(fields.getData());
+    }();
+    return ResponseHelper::returnDataDoc([&](auto& alloc) {
+      rapidjson::Value arr(rapidjson::kArrayType);
+      for (const auto& d : devices) {
+        arr.PushBack(JsonObj(alloc)
+                         .set("id", d.id)
+                         .set("public_id", d.publicId)
+                         .set("field_id", d.fieldPublicId)
+                         .take(),
+                     alloc);
+      }
+      return arr;
     });
   }
 

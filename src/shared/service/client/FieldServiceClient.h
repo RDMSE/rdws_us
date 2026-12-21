@@ -26,6 +26,8 @@ public:
       : client_(client) {}
 
   [[nodiscard]] FieldValidation resolve(const std::string& fieldPublicId) override;
+  [[nodiscard]] rdws::types::ServiceResult<std::vector<std::string>>
+  inFarms(const std::vector<std::string>& farmPublicIds) override;
 
 private:
   const std::unique_ptr<servicegateway::ServiceClient>& client_;

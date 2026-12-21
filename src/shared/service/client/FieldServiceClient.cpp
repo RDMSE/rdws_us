@@ -4,6 +4,7 @@
 #include "FieldServiceClient.h"
 
 #include "../../broker/ServiceClient.h"
+#include "invoke_data.h"
 #include "../../utils/json_helper.h"
 #include "../../utils/logger.h"
 
@@ -55,11 +56,27 @@ FieldValidation FieldServiceClient::resolve(const std::string& fieldPublicId) {
       logger::warn("FieldServiceClient: field.ref response without id", fieldPublicId);
       return {.found = false, .statusCode = 502, .errorMessage = "field.ref response without id"};
     }
-    return {.found = true, .id = *id};
+    return {.found = true,
+            .id = *id,
+            .farmPublicId = json::getString(*field, "farm_public_id").value_or("")};
   }
 
   const int envelopeStatus = json::getInt(envelope, "statusCode").value_or(404);
   return {.found = false, .statusCode = envelopeStatus, .errorMessage = "Field not found"};
+}
+
+rdws::types::ServiceResult<std::vector<std::string>>
+FieldServiceClient::inFarms(const std::vector<std::string>& farmPublicIds) {
+  using Result = rdws::types::ServiceResult<std::vector<std::string>>;
+  if (farmPublicIds.empty()) {
+    return Result::success({});
+  }
+  auto answer =
+      rdws::service::invokeData(client_, "field.in_farms", rdws::service::listRequest("farm_ids", farmPublicIds));
+  if (answer.isError()) {
+    return Result::error(answer.getErrorMessage(), answer.getStatusCode());
+  }
+  return Result::success(rdws::service::stringsOf(answer.getData(), "public_id"));
 }
 
 } // namespace rdws::field

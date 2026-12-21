@@ -39,7 +39,7 @@ Origem: `docs/Plano_Gateway_HTTP.md`.
 
 | Prio | Item | Observação |
 |---|---|---|
-| P3 | Fase 13c: dono das farms e acesso cruzado (`403`) | RDWS-189, em andamento: `docs/Plano_Acesso_Fazendas.md`, entrega 1 na RDWS-342 |
+| P3 | Fase 13c: dono das farms e acesso cruzado (`403`) | RDWS-189, em andamento: `docs/Plano_Acesso_Fazendas.md`, entrega 1 na RDWS-342, entrega 2 na RDWS-344 |
 | P3 | Posição (`reportLocation`) fora do thread CoAP | Hoje é um `invoke` síncrono de até 5 s por pack com `lat`/`lon`, no único thread do ingestion: a mesma classe de risco da regressão do RDWS-157. Mover para mensagem na fila com o writer gravando em `devices.location`, como o `config_span`. Só importa quando uma estação mandar posição |
 | P3 | API de usuários (`auth.user.*`: criar, trocar senha, papéis) | Hoje só `scripts/rdws_user.sh` (RDWS-187). Vem com o `rdws_web`, quando houver tela de usuários |
 | P3 | Wrappers semânticos no `ResponseHelper` | Tirar códigos HTTP soltos dos handlers |

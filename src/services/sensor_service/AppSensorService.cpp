@@ -6,7 +6,9 @@
 // sensor.delete, plus internal-only sensor.list_owners (not in routes.json; IngestionService's
 // sensor_id -> {device_id, unit} cache, Plano_Telemetria.md Fase 0/DP1) and sensor.ref. The API
 // addresses a sensor, and its device, by public id (UUID); the internal ids stay in the backend
-// and in the station protocol (SenML names, the config's onboard[].sensor_id).
+// and in the station protocol (SenML names, the config's onboard[].sensor_id). A user sees the
+// sensors of their farms and changes them as the farm's operator, the farm found through the
+// sensor's device (docs/Plano_Acesso_Fazendas.md).
 //
 
 #include "../../shared/broker/ServiceClient.h"
@@ -14,7 +16,9 @@
 #include "../../shared/repository/SensorRepository.h"
 #include "../../shared/service/SensorService.h"
 #include "../../shared/service/client/DeviceServiceClient.h"
+#include "../../shared/service/client/FarmServiceClient.h"
 #include "../../shared/utils/delete_handler.h"
+#include "../../shared/utils/farm_access.h"
 #include "../../shared/utils/json_helper.h"
 #include "../../shared/utils/lambda_params_helper.h"
 #include "../../shared/utils/capability_router.h"
@@ -38,6 +42,7 @@ using namespace rdws::database;
 using namespace rdws::sensor;
 using rdws::utils::isNumericId;
 using rdws::utils::isUuid;
+using rdws::utils::FarmRole;
 using rdws::utils::ResponseHelper;
 namespace logger = rdws::utils::logger;
 namespace json = rdws::utils::json;
@@ -79,12 +84,14 @@ private:
   std::mutex dbMutex_;
   SensorRepository repo_;
   rdws::device::DeviceServiceClient deviceValidator_;
+  // The caller's role on the sensor's farm
+  rdws::farm::FarmServiceClient farmAccess_;
   rdws::sensor::SensorService svc_;
 
 public:
   AppSensorService(const std::string& serviceId, const std::string& machineName, std::string broker)
       : gatewayAddress(std::move(broker)), repo_(db_), deviceValidator_(client),
-        svc_(repo_, deviceValidator_) {
+        farmAccess_(client), svc_(repo_, deviceValidator_) {
     identity.machineName = machineName;
     identity.serviceName = "sensor_service";
     identity.serviceId = serviceId;
@@ -132,20 +139,27 @@ private:
     const auto cap = json::getString(request, "capability").value_or("");
     logger::info("Dispatching capability", cap);
 
-    static const std::unordered_map<std::string,
-                                     rdws::utils::CapabilityHandler<rdws::sensor::SensorService>>
-        handlers = {
-            {"sensor.list", handleList},
-            {"sensor.get", handleGet},
-            {"sensor.create", handleCreate},
-            {"sensor.update", handleUpdate},
-            {"sensor.delete",
-             [this](const rdws::utils::CapabilityContext& ctx, rdws::sensor::SensorService&) {
-               return rdws::utils::handleDeleteWithPreview(ctx, db_, DeletionScope::Sensor, "Sensor");
-             }},
-            {"sensor.list_owners", handleListOwners},
-            {"sensor.ref", handleRef},
-        };
+    using Svc = rdws::sensor::SensorService;
+    using Ctx = rdws::utils::CapabilityContext;
+    const std::unordered_map<std::string, rdws::utils::CapabilityHandler<Svc>> handlers = {
+        {"sensor.list", [this](const Ctx& ctx, Svc& svc) { return handleList(ctx, svc); }},
+        {"sensor.get", [this](const Ctx& ctx, Svc& svc) { return handleGet(ctx, svc); }},
+        {"sensor.create", [this](const Ctx& ctx, Svc& svc) { return handleCreate(ctx, svc); }},
+        {"sensor.update", [this](const Ctx& ctx, Svc& svc) { return handleUpdate(ctx, svc); }},
+        {"sensor.delete",
+         [this](const Ctx& ctx, Svc& svc) {
+           return rdws::utils::handleDeleteWithPreview(
+               ctx, db_, DeletionScope::Sensor, "Sensor", [&](bool preview) {
+                 const auto id = rdws::utils::LambdaParamsHelper::getPathParam(ctx.request, "id");
+                 const auto sensor = isUuid(id) ? svc.findByPublicId(id) : std::nullopt;
+                 return sensor ? checkDevice(ctx.request, sensor->devicePublicId,
+                                             preview ? FarmRole::Viewer : FarmRole::Operator)
+                               : std::nullopt;
+               });
+         }},
+        {"sensor.list_owners", handleListOwners},
+        {"sensor.ref", [this](const Ctx& ctx, Svc& svc) { return handleRef(ctx, svc); }},
+    };
 
     try {
       rdws::utils::Profiler profiler(identity.serviceId);
@@ -158,26 +172,67 @@ private:
     }
   }
 
-  static rapidjson::Document handleList(const rdws::utils::CapabilityContext& ctx,
-                                        rdws::sensor::SensorService& svc) {
+  // The caller needs `need` on the farm of the device `devicePublicId`
+  [[nodiscard]] std::optional<rapidjson::Document> checkDevice(const rapidjson::Value& req,
+                                                               const std::string& devicePublicId,
+                                                               FarmRole need) {
+    if (rdws::utils::unrestricted(req)) {
+      return std::nullopt;
+    }
+    const auto device = deviceValidator_.resolve(devicePublicId);
+    if (!device.found) {
+      return ResponseHelper::returnErrorDoc(
+          device.statusCode == 404 ? "Device not found" : device.errorMessage, device.statusCode);
+    }
+    return rdws::utils::checkFarm(req, farmAccess_, device.farmPublicId, need);
+  }
+
+  // With device_id, that device's sensors (403 without access to its farm); without, the
+  // sensors of the farms the caller sees
+  rapidjson::Document handleList(const rdws::utils::CapabilityContext& ctx,
+                                 rdws::sensor::SensorService& svc) {
     const auto& req = ctx.request;
     const std::string deviceId =
         rdws::utils::LambdaParamsHelper::getStringQueryParam(req, "device_id");
     if (!deviceId.empty() && !isUuid(deviceId)) {
       return ResponseHelper::returnErrorDoc("Invalid field: device_id must be a UUID", 400);
     }
-    const auto result = [&] {
-      auto t = ctx.profiler.scoped("db.query");
-      return svc.findAll(deviceId);
-    }();
-    if (result.isError()) {
-      return ResponseHelper::returnErrorDoc(result.getErrorMessage(), result.getStatusCode());
+    std::vector<Sensor> sensors;
+    if (!deviceId.empty()) {
+      if (auto denied = checkDevice(req, deviceId, FarmRole::Viewer)) {
+        return std::move(*denied);
+      }
+      const auto result = [&] {
+        auto t = ctx.profiler.scoped("db.query");
+        return svc.findAll(deviceId);
+      }();
+      if (result.isError()) {
+        return ResponseHelper::returnErrorDoc(result.getErrorMessage(), result.getStatusCode());
+      }
+      sensors = result.getData();
+    } else {
+      const auto scope = rdws::utils::farmScopeOf(req, farmAccess_);
+      if (scope.isError()) {
+        return ResponseHelper::returnErrorDoc(scope.getErrorMessage(), scope.getStatusCode());
+      }
+      if (scope.getData().all) {
+        auto t = ctx.profiler.scoped("db.query");
+        sensors = svc.findAll().getData();
+      } else {
+        const auto devices = deviceValidator_.inFarms(scope.getData().farms);
+        if (devices.isError()) {
+          return ResponseHelper::returnErrorDoc(devices.getErrorMessage(),
+                                                devices.getStatusCode());
+        }
+        auto t = ctx.profiler.scoped("db.query");
+        sensors = svc.findInDevices(devices.getData());
+      }
     }
 
     auto t = ctx.profiler.scoped("json.serialize");
     return ResponseHelper::returnDataDoc([&](auto& alloc) {
       rapidjson::Value arr(rapidjson::kArrayType);
-      for (const auto& s : result.getData()) {
+      for (const auto& s : sensors) {
         arr.PushBack(sensorToJson(s, alloc), alloc);
       }
       return arr;
@@ -209,8 +264,8 @@ private:
     });
   }
 
-  static rapidjson::Document handleGet(const rdws::utils::CapabilityContext& ctx,
-                                       rdws::sensor::SensorService& svc) {
+  rapidjson::Document handleGet(const rdws::utils::CapabilityContext& ctx,
+                                rdws::sensor::SensorService& svc) {
     const auto& req = ctx.request;
     const std::string id = rdws::utils::LambdaParamsHelper::getPathParam(req, "id");
     if (id.empty()) {
@@ -227,14 +282,17 @@ private:
     if (!sensor) {
       return ResponseHelper::returnErrorDoc("Sensor not found", 404);
     }
+    if (auto denied = checkDevice(req, sensor->devicePublicId, FarmRole::Viewer)) {
+      return std::move(*denied);
+    }
 
     auto t = ctx.profiler.scoped("json.serialize");
     return ResponseHelper::returnDataDoc(
         [&](auto& alloc) { return sensorToJson(*sensor, alloc); });
   }
 
-  static rapidjson::Document handleCreate(const rdws::utils::CapabilityContext& ctx,
-                                          rdws::sensor::SensorService& svc) {
+  rapidjson::Document handleCreate(const rdws::utils::CapabilityContext& ctx,
+                                   rdws::sensor::SensorService& svc) {
     const auto& req = ctx.request;
     const auto deviceId = json::getString(req, "device_id").value_or(std::string{});
     const auto type = json::getString(req, "type").value_or(std::string{});
@@ -253,6 +311,9 @@ private:
       return ResponseHelper::returnErrorDoc("Missing field: unit", 400);
     }
 
+    if (auto denied = checkDevice(req, deviceId, FarmRole::Operator)) {
+      return std::move(*denied);
+    }
     const SensorCreate data{
         .devicePublicId = deviceId,
         .type = type,
@@ -273,8 +334,8 @@ private:
         201);
   }
 
-  static rapidjson::Document handleUpdate(const rdws::utils::CapabilityContext& ctx,
-                                          rdws::sensor::SensorService& svc) {
+  rapidjson::Document handleUpdate(const rdws::utils::CapabilityContext& ctx,
+                                   rdws::sensor::SensorService& svc) {
     const auto& req = ctx.request;
     const std::string id = rdws::utils::LambdaParamsHelper::getPathParam(req, "id");
     const std::string type = json::getString(req, "type").value_or(std::string{});
@@ -298,6 +359,11 @@ private:
         .unit = unit,
         .updatedBy = json::getActorSubjectOrDefault(req)
     };
+    if (const auto sensor = svc.findByPublicId(id)) {
+      if (auto denied = checkDevice(req, sensor->devicePublicId, FarmRole::Operator)) {
+        return std::move(*denied);
+      }
+    }
     auto t = ctx.profiler.scoped("db.query");
     const auto result = svc.update(id, data);
     return result.isSuccess()
@@ -309,8 +375,8 @@ private:
   // sensor_reading_service uses it to turn the path's sensor UUID into the internal id that
   // sensor_readings is keyed by. No routing rule exposes it (so HTTP /invoke refuses it), and
   // an HTTP caller's identity is refused here too, so internal ids can't leak to a client.
-  static rapidjson::Document handleRef(const rdws::utils::CapabilityContext& ctx,
-                                       rdws::sensor::SensorService& svc) {
+  rapidjson::Document handleRef(const rdws::utils::CapabilityContext& ctx,
+                                rdws::sensor::SensorService& svc) {
     const auto& req = ctx.request;
     if (json::hasActorIdentity(req)) {
       return ResponseHelper::returnErrorDoc("Forbidden: internal capability", 403);
@@ -334,12 +400,19 @@ private:
     if (!sensor) {
       return ResponseHelper::returnErrorDoc("Sensor not found", 404);
     }
+    // The farm too, for the access checks of the readings
+    const auto device = deviceValidator_.resolve(sensor->devicePublicId);
+    if (!device.found) {
+      return ResponseHelper::returnErrorDoc(device.errorMessage,
+                                            device.statusCode == 404 ? 502 : device.statusCode);
+    }
     return ResponseHelper::returnDataDoc([&](auto& alloc) {
       return json::JsonObj(alloc)
           .set("id", sensor->id)
           .set("public_id", sensor->publicId)
           .set("device_id", sensor->deviceId)
           .set("device_public_id", sensor->devicePublicId)
+          .set("farm_public_id", device.farmPublicId)
           .take();
     });
   }

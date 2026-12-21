@@ -11,6 +11,9 @@
 // (db/migrations/V3__device_config_one_to_one.sql), so there is no
 // device_config.create nor device_config.delete: only GET (always exists) and UPDATE
 // (merge patch — see src/shared/utils/json_merge.h).
+//
+// A user reads the config of the devices of their farms and changes it as the farm's operator,
+// the farm found through device.ref (docs/Plano_Acesso_Fazendas.md).
 
 #include "../../shared/broker/ServiceClient.h"
 #include "../../shared/database/postgresql_database.h"
@@ -28,6 +31,9 @@
 #include "../../shared/utils/logger.h"
 #include "rdws_version.h"
 #include "../../shared/service/client/DeviceDiagnosticsClient.h"
+#include "../../shared/service/client/DeviceServiceClient.h"
+#include "../../shared/service/client/FarmServiceClient.h"
+#include "../../shared/utils/farm_access.h"
 
 #include <atomic>
 #include <csignal>
@@ -62,13 +68,16 @@ private:
   // Binds to `client` (still unset here): asks device_service for what the station declared,
   // through the gateway, instead of reading device_telemetry
   rdws::device::DeviceDiagnosticsClient declaredSource_;
+  // The farm of the path's device, and the caller's role on it
+  rdws::device::DeviceServiceClient devices_;
+  rdws::farm::FarmServiceClient farmAccess_;
   rdws::device_config::DeviceConfigService svc_;
 
 public:
   AppDeviceConfigService(const std::string& serviceId, const std::string& machineName,
                          std::string broker)
       : gatewayAddress(std::move(broker)), repo_(db_), sensorRepo_(db_), declaredSource_(client),
-        svc_(repo_, sensorRepo_, declaredSource_) {
+        devices_(client), farmAccess_(client), svc_(repo_, sensorRepo_, declaredSource_) {
     identity.machineName = machineName;
     identity.serviceName = "device_config_service";
     identity.serviceId = serviceId;
@@ -129,12 +138,35 @@ private:
     try {
       rdws::utils::Profiler profiler(identity.serviceId);
       auto t = profiler.scoped(cap);
+      if (cap != "device_config.ref") {
+        const auto need = cap == "device_config.update" ? rdws::utils::FarmRole::Operator
+                                                        : rdws::utils::FarmRole::Viewer;
+        if (auto denied = checkDevice(request, need)) {
+          return std::move(*denied);
+        }
+      }
       const rdws::utils::CapabilityContext ctx{request, profiler};
       return rdws::utils::dispatchCapability(cap, ctx, svc_, handlers);
     } catch (const std::exception& e) {
       logger::error("Request error", identity.serviceId + " " + e.what());
       return ResponseHelper::returnErrorDoc("Internal server error", 500);
     }
+  }
+
+  // The caller needs `need` on the farm of the path's device. A malformed id passes, for the
+  // handler's 400.
+  [[nodiscard]] std::optional<rapidjson::Document> checkDevice(const rapidjson::Document& req,
+                                                               rdws::utils::FarmRole need) {
+    const std::string id = rdws::utils::LambdaParamsHelper::getPathParam(req, "id");
+    if (!isUuid(id) || rdws::utils::unrestricted(req)) {
+      return std::nullopt;
+    }
+    const auto device = devices_.resolve(id);
+    if (!device.found) {
+      return ResponseHelper::returnErrorDoc(
+          device.statusCode == 404 ? "Device not found" : device.errorMessage, device.statusCode);
+    }
+    return rdws::utils::checkFarm(req, farmAccess_, device.farmPublicId, need);
   }
 
   static rapidjson::Document handleGet(const rdws::utils::CapabilityContext& ctx,

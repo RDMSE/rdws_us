@@ -55,7 +55,9 @@ SensorValidation SensorServiceClient::resolve(const std::string& sensorPublicId)
       logger::warn("SensorServiceClient: sensor.ref response without id", sensorPublicId);
       return {.found = false, .statusCode = 502, .errorMessage = "sensor.ref response without id"};
     }
-    return {.found = true, .id = *id};
+    return {.found = true,
+            .id = *id,
+            .farmPublicId = json::getString(*sensor, "farm_public_id").value_or("")};
   }
 
   const int envelopeStatus = json::getInt(envelope, "statusCode").value_or(404);

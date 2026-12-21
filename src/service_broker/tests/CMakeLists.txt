@@ -127,3 +127,17 @@ target_link_libraries(service_gateway_schema_export_test PRIVATE
     gtest
 )
 gtest_discover_tests(service_gateway_schema_export_test)
+
+# --- every route of routes.json has an access class (docs/Plano_Acesso_Fazendas.md) ---
+add_executable(service_gateway_route_access_test
+        test_route_access.cpp
+)
+target_compile_definitions(service_gateway_route_access_test PRIVATE
+    RDWS_ROUTES_FILE="${CMAKE_SOURCE_DIR}/routes.json"
+)
+target_link_libraries(service_gateway_route_access_test PRIVATE
+    service_gateway_core
+    gtest_main
+    gtest
+)
+gtest_discover_tests(service_gateway_route_access_test)

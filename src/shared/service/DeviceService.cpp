@@ -29,6 +29,10 @@ ServiceResult<std::vector<Device>> DeviceService::findAll(const std::string& fie
   return ServiceResult<std::vector<Device>>::success(repo_.findAll(fieldPublicId));
 }
 
+std::vector<Device> DeviceService::findInFields(const std::vector<std::string>& fieldPublicIds) {
+  return repo_.findInFields(fieldPublicIds);
+}
+
 std::optional<Device> DeviceService::findById(const std::string& id) {
   return repo_.findById(id);
 }

@@ -26,7 +26,7 @@ Microserviços (registram capabilities, processam requests, respondem)
 | Serviço | Capabilities | Descrição |
 |---|---|---|
 | `auth_service` | `auth.login` | Autenticação; emite JWT Bearer (HS256). Endpoint público, sem auth prévia. Depois de 5 senhas erradas seguidas, o usuário é recusado por 1 minuto (`429`). |
-| `farm_service` | `farm.list/get/create/update/delete` | CRUD de fazendas. |
+| `farm_service` | `farm.list/get/create/update/delete`, `farm_member.list/set/delete` | CRUD de fazendas e dos membros de cada uma. `farm.access` e `farm.memberships` (internas): o papel de um usuário numa fazenda, para as checagens dos outros serviços. |
 | `field_service` | `field.list/get/create/update/delete` | CRUD de campos (associados a uma fazenda). |
 | `device_service` | `device.list/get/create/update/delete` + `device_credential.get_active/rotate/revoke/list_active` (internas) | CRUD de devices (associados a um campo) + credenciais PSK por device (`device_credentials`, AES-256-GCM em repouso). As `device_credential.*` são internas — ausentes de `routes.json`, só chamáveis via `ServiceClient::invoke` por outro serviço. |
 | `device_config_service` | `device_config.get/update` | Config de cada device (`device_configurations`, 1:1 com o device, `version` controlada pelo banco). `update` é *merge patch* (RFC 7396), exposto como `PATCH /devices/{id}/config`; para `weather_station` real valida o JSON Schema estrito, os `sensor_id` de `onboard[]` e as regras de `triggers[]`. |
@@ -49,7 +49,7 @@ CoAP/DTLS pro `ingestion_service`, útil pra testar o pipeline sem hardware real
 
 - **`ServiceGateway`** — núcleo do broker: registro/roteamento de serviços, ciclo de vida de requests (`queued → in_flight → completed/failed/timed_out`), métricas, health.
 - **`HttpGateway`** — servidor HTTP (cpp-httplib) que expõe os endpoints REST e converte requisições em `LambdaEvent`.
-- **`Auth/AuthMiddleware`** — autenticação por API key ou JWT (HS256), injeta identidade no `LambdaContext`.
+- **`Auth/AuthMiddleware`** — autenticação por API key ou JWT (HS256), injeta identidade no `LambdaContext`. Com JWT, o `admin` vê tudo e os outros usuários só as fazendas de que são membros (`farm_members`, com papel `operator` ou `viewer` em cada uma; `docs/Plano_Acesso_Fazendas.md`). Uma API key não é membro de nada: não vê fazendas, talhões, devices nem sensores.
 - **`Services/EventRouter`** — roteamento dinâmico de capability por `método + path`, com condições, fallback e CRUD de regras via HTTP (`/routes`).
 - **`Services/EventBus`** — pub/sub interno assíncrono (worker em background), usado para eventos internos (ex: `request.completed`, `metrics.snapshot`).
 - **`Config/GatewayConfig`** — configuração por capability (timeout, estratégia de load balancing, limites), com persistência.
@@ -322,8 +322,8 @@ nenhum arquivo do repositório guarda o número.
   compilação, para o CI de um merge reaproveitar a compilação do PR (a versão muda a cada
   commit). Fora do Docker, a versão é calculada quando o CMake configura: depois de um commit ou
   de uma tag nova, rode o `cmake` de novo.
-- **Versão da API**, à parte: `rdws::kApiVersion` (hoje `5`: a área do campo é `area_ha`, desde a
-  RDWS-332; `4`: a config do device usa o UUID do sensor, desde a RDWS-322; `3`: deletes só com
+- **Versão da API**, à parte: `rdws::kApiVersion` (hoje `6`: cada usuário vê só as fazendas de que
+  é membro, desde a RDWS-344; `5`: a área do campo é `area_ha`, desde a RDWS-332; `4`: a config do device usa o UUID do sensor, desde a RDWS-322; `3`: deletes só com
   `?preview=false`, desde a RDWS-251; `2`: ids públicos em UUID, desde a Fase 13a). Só sobe quando o
   contrato da API quebra, então clientes como o `rdws_web` dependem dela, e não de cada versão da
   solução.

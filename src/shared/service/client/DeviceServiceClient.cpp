@@ -4,6 +4,7 @@
 #include "DeviceServiceClient.h"
 
 #include "../../broker/ServiceClient.h"
+#include "invoke_data.h"
 #include "../../utils/json_helper.h"
 #include "../../utils/logger.h"
 
@@ -55,11 +56,27 @@ DeviceValidation DeviceServiceClient::resolve(const std::string& devicePublicId)
       logger::warn("DeviceServiceClient: device.ref response without id", devicePublicId);
       return {.found = false, .statusCode = 502, .errorMessage = "device.ref response without id"};
     }
-    return {.found = true, .id = *id};
+    return {.found = true,
+            .id = *id,
+            .farmPublicId = json::getString(*device, "farm_public_id").value_or("")};
   }
 
   const int envelopeStatus = json::getInt(envelope, "statusCode").value_or(404);
   return {.found = false, .statusCode = envelopeStatus, .errorMessage = "Device not found"};
+}
+
+rdws::types::ServiceResult<std::vector<std::string>>
+DeviceServiceClient::inFarms(const std::vector<std::string>& farmPublicIds) {
+  using Result = rdws::types::ServiceResult<std::vector<std::string>>;
+  if (farmPublicIds.empty()) {
+    return Result::success({});
+  }
+  auto answer =
+      rdws::service::invokeData(client_, "device.in_farms", rdws::service::listRequest("farm_ids", farmPublicIds));
+  if (answer.isError()) {
+    return Result::error(answer.getErrorMessage(), answer.getStatusCode());
+  }
+  return Result::success(rdws::service::stringsOf(answer.getData(), "public_id"));
 }
 
 } // namespace rdws::device

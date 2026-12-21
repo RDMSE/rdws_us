@@ -3,7 +3,10 @@
 
 #pragma once
 
+#include "../../types/service_result.h"
+
 #include <string>
+#include <vector>
 
 namespace rdws::field {
 
@@ -14,6 +17,7 @@ namespace rdws::field {
 struct FieldValidation {
   bool found = false;
   std::string id; // internal, set when found
+  std::string farmPublicId; // the farm it sits under, set when found (for the access checks)
   int statusCode = 404;
   std::string errorMessage;
 };
@@ -26,6 +30,10 @@ public:
   virtual ~IFieldValidator() = default;
 
   [[nodiscard]] virtual FieldValidation resolve(const std::string& fieldPublicId) = 0;
+  // The public ids of the fields under these farms (field.in_farms), to filter a list by the farms a
+  // user may see
+  [[nodiscard]] virtual rdws::types::ServiceResult<std::vector<std::string>>
+  inFarms(const std::vector<std::string>& farmPublicIds) = 0;
 };
 
 } // namespace rdws::field

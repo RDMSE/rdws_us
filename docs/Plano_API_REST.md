@@ -23,15 +23,28 @@ a tabela `users`. Criar usuário, trocar senha e desativar continuam no `scripts
 
 ---
 
-### Acesso por fazenda (RDWS-342, `docs/Plano_Acesso_Fazendas.md`)
+### Acesso por fazenda (RDWS-342, RDWS-344, `apiVersion` 6, `docs/Plano_Acesso_Fazendas.md`)
 
 O `admin` vê todas as fazendas. Os outros veem só as fazendas de que são membros (`farm_members`), com
 o papel daquela fazenda, `operator` ou `viewer`. Fora dela, `403` "Forbidden: no access to this farm";
 uma fazenda que não existe continua `404`. A V28 deu a cada usuário que não é admin, ativo ou não, uma
 linha em cada fazenda que já existia, com o papel que ele tinha.
 
-Por enquanto a checagem vale para as rotas de fazenda. Talhões, devices, sensores e leituras recebem a
-mesma regra na entrega 2 do plano.
+A regra vale para tudo o que fica abaixo da fazenda: talhões, devices, sensores, leituras, config e
+diagnóstico do device. O `viewer` lê, e o `operator` também cria, edita e apaga talhões, devices e
+sensores da fazenda e muda a config dos devices dela. Criar e apagar a fazenda, os membros, as
+credenciais dos devices e o firmware continuam só com o `admin`.
+
+- **Por id** (`GET /devices/{id}`, `PUT /sensors/{id}`, `/sensors/{id}/readings`...): `403` fora da
+  fazenda, `404` para um id que não existe.
+- **Listas com filtro** (`?farm_id`, `?field_id`, `?device_id`): `403` se o pai é de uma fazenda sem
+  acesso.
+- **Listas sem filtro** (`GET /fields`, `/devices`, `/sensors`): só o que está nas fazendas do usuário,
+  e uma lista vazia se ele não tem nenhuma.
+- Uma API key não é membro de nada, e recebe `403` e listas vazias. As chamadas entre serviços (sem
+  identidade HTTP) não passam por essa checagem.
+- O teste `RouteAccess` falha se uma rota nova entrar no `routes.json` sem dizer se é pública, só
+  admin ou de fazenda.
 
 ---
 
@@ -42,9 +55,10 @@ devices, sensores, leituras, telemetria, credenciais, config e firmware (e os de
 rdws_enviro). Por isso, **sem `?preview=false` nada é apagado**: a resposta diz o que iria junto.
 
 - `DELETE /devices/{id}` ou `?preview=true`: `200` com `{"preview": true, "deleted": false,
-  "counts": {...}}`. Qualquer usuário autenticado; na fazenda, só quem a vê (RDWS-342).
+  "counts": {...}}`. Quem vê a fazenda (RDWS-342, RDWS-344).
 - `DELETE /devices/{id}?preview=false`: apaga, e responde o mesmo com `"deleted": true` e o que foi
-  junto. **Só admin** (`403` para os outros), até haver dono de fazenda. Vai para o log com quem pediu.
+  junto. Campo, device e sensor: o `operator` da fazenda (RDWS-344). Fazenda: **só admin**. `403` para
+os outros. Vai para o log com quem pediu.
 - `preview` com outro valor: `400`, nada apagado. Id inexistente: `404`.
 - `counts` traz só os níveis abaixo da entidade: `fields`, `devices`, `sensors`, `readings`,
   `telemetry`. A contagem e o delete acontecem na mesma transação, com a entidade e os devices e
@@ -68,7 +82,10 @@ continua membro, e volta a ver as fazendas dele se for ativado de novo. Acrescen
 porque ele já vê tudo; usuário, fazenda ou membro inexistente dá `404`.
 
 Internas, sem rota: `farm.access` (`user_id`, `public_id` → o papel do usuário na fazenda, ou `null`,
-com os dois ids dela) e `farm.memberships` (`user_id` → `[{id, public_id, role}]`), para a entrega 2.
+com os dois ids dela) e `farm.memberships` (`user_id` → `[{id, public_id, role}]`), usadas pelas
+checagens dos outros serviços. Para chegar à fazenda, `device.ref` e `sensor.ref` devolvem também
+`farm_public_id`, e as listas descem por `field.in_farms` e `device.in_farms` (`farm_ids` → os talhões
+ou devices dessas fazendas), todas internas.
 
 Contorno e área, em `/farms` e `/fields` (RDWS-330, RDWS-334):
 

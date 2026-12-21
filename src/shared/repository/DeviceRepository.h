@@ -83,6 +83,8 @@ public:
 
   // fieldPublicId empty = every device
   [[nodiscard]] virtual std::vector<Device> findAll(const std::string& fieldPublicId = {}) = 0;
+  // The devices under any of these fields (public ids), for a list filtered by farm access
+  [[nodiscard]] virtual std::vector<Device> findInFields(const std::vector<std::string>& fieldPublicIds) = 0;
   // By the internal id: for other services (internal capabilities), never from an API path
   [[nodiscard]] virtual std::optional<Device> findById(const std::string& id) = 0;
   [[nodiscard]] virtual std::optional<Device> findByPublicId(const std::string& publicId) = 0;
@@ -108,6 +110,7 @@ public:
   explicit DeviceRepository(rdws::database::IDatabase& db) : db_(db) {}
 
   [[nodiscard]] std::vector<Device> findAll(const std::string& fieldPublicId = {}) override;
+  [[nodiscard]] std::vector<Device> findInFields(const std::vector<std::string>& fieldPublicIds) override;
   [[nodiscard]] std::optional<Device> findById(const std::string& id) override;
   [[nodiscard]] std::optional<Device> findByPublicId(const std::string& publicId) override;
   [[nodiscard]] DeviceIds create(const DeviceCreate& data) override;

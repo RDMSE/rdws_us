@@ -3,6 +3,8 @@
 
 #include "DeviceRepository.h"
 
+#include "../database/pg_array.h"
+
 namespace rdws::device {
 
 static constexpr auto kSelectCols =
@@ -44,6 +46,19 @@ Device DeviceRepository::deviceFromRow(rdws::database::IResultSet& rs) {
   d.silent = rs.getBool("silent");
   d.hasActiveKey = rs.getBool("has_active_key");
   return d;
+}
+
+std::vector<Device> DeviceRepository::findInFields(const std::vector<std::string>& fieldPublicIds) {
+  std::vector<Device> out;
+  if (fieldPublicIds.empty()) {
+    return out;
+  }
+  auto rs = db_.execQuery(std::string(kSelectCols) + " WHERE field_public_id = ANY($1::uuid[]) ORDER BY id",
+                          {rdws::database::pgArray(fieldPublicIds)});
+  while (rs->next()) {
+    out.push_back(deviceFromRow(*rs));
+  }
+  return out;
 }
 
 std::vector<Device> DeviceRepository::findAll(const std::string& fieldPublicId) {

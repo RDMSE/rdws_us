@@ -44,6 +44,8 @@ public:
 
   // devicePublicId empty = every sensor
   [[nodiscard]] virtual std::vector<Sensor> findAll(const std::string& devicePublicId = {}) = 0;
+  // The sensors of any of these devices (public ids), for a list filtered by farm access
+  [[nodiscard]] virtual std::vector<Sensor> findInDevices(const std::vector<std::string>& devicePublicIds) = 0;
   // By the internal id: for internal capabilities, never from an API path
   [[nodiscard]] virtual std::optional<Sensor> findById(const std::string& id) = 0;
   [[nodiscard]] virtual std::optional<Sensor> findByPublicId(const std::string& publicId) = 0;
@@ -59,6 +61,7 @@ public:
   explicit SensorRepository(rdws::database::IDatabase& db) : db_(db) {}
 
   [[nodiscard]] std::vector<Sensor> findAll(const std::string& devicePublicId = {}) override;
+  [[nodiscard]] std::vector<Sensor> findInDevices(const std::vector<std::string>& devicePublicIds) override;
   [[nodiscard]] std::optional<Sensor> findById(const std::string& id) override;
   [[nodiscard]] std::optional<Sensor> findByPublicId(const std::string& publicId) override;
   [[nodiscard]] std::string create(const SensorCreate& data) override;

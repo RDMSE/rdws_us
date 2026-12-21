@@ -18,6 +18,8 @@ public:
   // não tem nenhum field" em vez de "essa fazenda não existe".
   [[nodiscard]] rdws::types::ServiceResult<std::vector<Field>>
   findAll(const std::string& farmPublicId = {});
+  // Under any of these parents (public ids), for a list filtered by farm access
+  [[nodiscard]] std::vector<Field> findInFarms(const std::vector<std::string>& farmPublicIds);
   // By the internal id, for other services (field.ref)
   [[nodiscard]] std::optional<Field> findById(const std::string& id);
   [[nodiscard]] std::optional<Field> findByPublicId(const std::string& publicId);

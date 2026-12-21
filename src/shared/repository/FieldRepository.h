@@ -45,6 +45,8 @@ class IFieldRepository : public rdws::geo::IOutlineChecker {
 public:
   // farmPublicId empty = every field
   [[nodiscard]] virtual std::vector<Field> findAll(const std::string& farmPublicId = {}) = 0;
+  // The fields under any of these farms (public ids), for a list filtered by farm access
+  [[nodiscard]] virtual std::vector<Field> findInFarms(const std::vector<std::string>& farmPublicIds) = 0;
   // By the internal id: only for other services (field.ref), never from an API path
   [[nodiscard]] virtual std::optional<Field> findById(const std::string& id) = 0;
   [[nodiscard]] virtual std::optional<Field> findByPublicId(const std::string& publicId) = 0;
@@ -60,6 +62,7 @@ public:
   explicit FieldRepository(rdws::database::IDatabase& db) : db_(db) {}
 
   [[nodiscard]] std::vector<Field> findAll(const std::string& farmPublicId = {}) override;
+  [[nodiscard]] std::vector<Field> findInFarms(const std::vector<std::string>& farmPublicIds) override;
   [[nodiscard]] std::optional<Field> findById(const std::string& id) override;
   [[nodiscard]] std::optional<Field> findByPublicId(const std::string& publicId) override;
   [[nodiscard]] rdws::geo::OutlineCheck checkOutline(const std::string& wkt) override;
