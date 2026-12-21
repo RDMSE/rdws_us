@@ -2,17 +2,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //
-// AuthService — capability: auth.login
-// Validates credentials against the users table and returns a JWT HS256 token.
+// AuthService — capabilities: auth.login, user.list, and the internal user.ref.
+// auth.login validates credentials against the users table and returns a JWT HS256 token.
+// user.list (admin) gives the names to pick farm members from, without email or ids. user.ref
+// lets other services resolve users without reading the users table.
 //
 
 #include "../../service_broker/Auth/AuthMiddleware.h"
 #include "../../shared/broker/ServiceClient.h"
 #include "../../shared/database/postgresql_database.h"
+#include "../../shared/utils/authorization.h"
 #include "../../shared/utils/json_helper.h"
 #include "../../shared/utils/logger.h"
 #include "../../shared/utils/profiler.h"
 #include "../../shared/utils/response_helper.h"
+#include "../../shared/utils/validation.h"
 #include "LoginThrottle.h"
 #include "rdws_version.h"
 
@@ -91,7 +95,7 @@ public:
     identity.version = rdws::version();
     identity.environment = rdws::Config().getEnvironment();
     identity.maxConcurrent = 20;
-    identity.capabilities = {"auth.login"};
+    identity.capabilities = {"auth.login", "user.list", "user.ref"};
   }
 
   bool initialize() {
@@ -136,8 +140,91 @@ private:
       auto t = profiler.scoped(cap);
       return handleLogin(request);
     }
+    if (cap == "user.list" || cap == "user.ref") {
+      rdws::utils::Profiler profiler(identity.serviceId);
+      auto t = profiler.scoped(cap);
+      try {
+        return cap == "user.list" ? handleUserList(request) : handleUserRef(request);
+      } catch (const std::exception& e) {
+        logger::error("DB error", identity.serviceId + " " + e.what());
+        return ResponseHelper::returnErrorDoc("Internal server error", 500);
+      }
+    }
 
     return ResponseHelper::returnErrorDoc("Unknown capability: " + cap, 404);
+  }
+
+  // [{username, role, active}] by username
+  [[nodiscard]] static rapidjson::Document handleUserList(const rapidjson::Document& request) {
+    if (auto denied = rdws::utils::requireAdmin(request)) {
+      return std::move(*denied);
+    }
+    PostgreSQLDatabase db;
+    auto rs = db.execQuery("SELECT username, role, active FROM users ORDER BY username", {});
+    return ResponseHelper::returnDataDoc([&](auto& alloc) {
+      rapidjson::Value arr(rapidjson::kArrayType);
+      while (rs->next()) {
+        arr.PushBack(JsonObj(alloc)
+                         .set("username", rs->getString("username"))
+                         .set("role", rs->getString("role"))
+                         .set("active", rs->getBool("active"))
+                         .take(),
+                     alloc);
+      }
+      return arr;
+    });
+  }
+
+  // Internal: [{id, username, role, active}] for a "username" or a list of internal "ids". A
+  // name or id nobody has is left out (an empty list, not a 404).
+  [[nodiscard]] static rapidjson::Document handleUserRef(const rapidjson::Document& request) {
+    if (auto denied = rdws::utils::requireInternal(request)) {
+      return std::move(*denied);
+    }
+    const auto username = json::getString(request, "username");
+    const bool hasIds = request.HasMember("ids");
+    if (username.has_value() == hasIds) {
+      return ResponseHelper::returnErrorDoc("Give exactly one of: username, ids", 400);
+    }
+
+    std::string sql = "SELECT id, username, role, active FROM users WHERE ";
+    std::string param;
+    if (username) {
+      sql += "username = $1";
+      param = *username;
+    } else {
+      const auto& ids = request["ids"];
+      if (!ids.IsArray()) {
+        return ResponseHelper::returnErrorDoc("Invalid field: ids must be an array", 400);
+      }
+      // One array parameter: '{1,2,3}'
+      param = "{";
+      for (const auto& id : ids.GetArray()) {
+        if (!id.IsString() || !rdws::utils::isNumericId(id.GetString())) {
+          return ResponseHelper::returnErrorDoc("Invalid field: ids must be numeric strings", 400);
+        }
+        param += (param.size() > 1 ? "," : "") + std::string(id.GetString());
+      }
+      param += "}";
+      sql += "id = ANY ($1::bigint[])";
+    }
+    sql += " ORDER BY id";
+
+    PostgreSQLDatabase db;
+    auto rs = db.execQuery(sql, {param});
+    return ResponseHelper::returnDataDoc([&](auto& alloc) {
+      rapidjson::Value arr(rapidjson::kArrayType);
+      while (rs->next()) {
+        arr.PushBack(JsonObj(alloc)
+                         .set("id", rs->getString("id"))
+                         .set("username", rs->getString("username"))
+                         .set("role", rs->getString("role"))
+                         .set("active", rs->getBool("active"))
+                         .take(),
+                     alloc);
+      }
+      return arr;
+    });
   }
 
   [[nodiscard]] rapidjson::Document handleLogin(const rapidjson::Document& request) {

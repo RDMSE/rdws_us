@@ -13,8 +13,25 @@ Cada recurso é um microserviço independente que se conecta ao gateway pelo soc
 | Método | Path          | Capability   | Descrição                              |
 |--------|---------------|--------------|----------------------------------------|
 | POST   | /auth/login   | auth.login   | Recebe credenciais, retorna JWT Bearer; `429` por 1 minuto depois de 5 senhas erradas seguidas do mesmo usuário |
+| GET    | /users        | user.list    | `[{username, role, active}]`, por nome, sem email nem id. **Só admin** (RDWS-342) |
 
 > Endpoint público — bypass de autenticação no gateway. Todos os demais endpoints requerem Bearer token.
+
+O `user.ref` é interno (sem rota, `403` para quem chega com identidade HTTP): resolve um `username`
+ou uma lista de `ids` internos em `[{id, username, role, active}]`, para os outros serviços não lerem
+a tabela `users`. Criar usuário, trocar senha e desativar continuam no `scripts/rdws_user.sh`.
+
+---
+
+### Acesso por fazenda (RDWS-342, `docs/Plano_Acesso_Fazendas.md`)
+
+O `admin` vê todas as fazendas. Os outros veem só as fazendas de que são membros (`farm_members`), com
+o papel daquela fazenda, `operator` ou `viewer`. Fora dela, `403` "Forbidden: no access to this farm";
+uma fazenda que não existe continua `404`. A V28 deu a cada usuário que não é admin, ativo ou não, uma
+linha em cada fazenda que já existia, com o papel que ele tinha.
+
+Por enquanto a checagem vale para as rotas de fazenda. Talhões, devices, sensores e leituras recebem a
+mesma regra na entrega 2 do plano.
 
 ---
 
@@ -25,7 +42,7 @@ devices, sensores, leituras, telemetria, credenciais, config e firmware (e os de
 rdws_enviro). Por isso, **sem `?preview=false` nada é apagado**: a resposta diz o que iria junto.
 
 - `DELETE /devices/{id}` ou `?preview=true`: `200` com `{"preview": true, "deleted": false,
-  "counts": {...}}`. Qualquer usuário autenticado.
+  "counts": {...}}`. Qualquer usuário autenticado; na fazenda, só quem a vê (RDWS-342).
 - `DELETE /devices/{id}?preview=false`: apaga, e responde o mesmo com `"deleted": true` e o que foi
   junto. **Só admin** (`403` para os outros), até haver dono de fazenda. Vai para o log com quem pediu.
 - `preview` com outro valor: `400`, nada apagado. Id inexistente: `404`.
@@ -37,11 +54,21 @@ rdws_enviro). Por isso, **sem `?preview=false` nada é apagado**: a resposta diz
 
 | Método   | Path          | Capability      | Descrição                 |
 |----------|---------------|-----------------|---------------------------|
-| GET      | /farms        | farm.list       | Lista todas as fazendas   |
-| GET      | /farms/{id}   | farm.get        | Busca fazenda por id      |
-| POST     | /farms        | farm.create     | Cria nova fazenda         |
-| PUT      | /farms/{id}   | farm.update     | Atualiza fazenda          |
-| DELETE   | /farms/{id} | farm.delete | Prévia do que vai junto; `?preview=false` remove (admin) |
+| GET      | /farms        | farm.list       | As fazendas de quem pede (todas para o admin), cada uma com `access` |
+| GET      | /farms/{id}   | farm.get        | Busca fazenda por id, com `access`; `403` para quem não é membro |
+| POST     | /farms        | farm.create     | Cria nova fazenda, sem membros. **Só admin** |
+| PUT      | /farms/{id}   | farm.update     | Atualiza fazenda. `operator` daquela fazenda, ou admin |
+| DELETE   | /farms/{id} | farm.delete | Prévia do que vai junto, para quem vê a fazenda; `?preview=false` remove (admin) |
+| GET      | /farms/{id}/members | farm_member.list | `[{username, role, active, updated_at, updated_by}]`, por nome. **Só admin** |
+| PUT      | /farms/{id}/members/{username} | farm_member.set | `{"role": "operator" \| "viewer"}`: acrescenta ou troca o papel, devolve o membro. **Só admin** |
+| DELETE   | /farms/{id}/members/{username} | farm_member.delete | Tira o membro. **Só admin** |
+
+`access` é o papel de quem pede naquela fazenda: `admin`, `operator` ou `viewer`. Um usuário desativado
+continua membro, e volta a ver as fazendas dele se for ativado de novo. Acrescentar um admin dá `400`,
+porque ele já vê tudo; usuário, fazenda ou membro inexistente dá `404`.
+
+Internas, sem rota: `farm.access` (`user_id`, `public_id` → o papel do usuário na fazenda, ou `null`,
+com os dois ids dela) e `farm.memberships` (`user_id` → `[{id, public_id, role}]`), para a entrega 2.
 
 Contorno e área, em `/farms` e `/fields` (RDWS-330, RDWS-334):
 

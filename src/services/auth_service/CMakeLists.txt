@@ -3,6 +3,7 @@ add_executable(auth_service AppAuthService.cpp)
 target_link_libraries(auth_service PRIVATE
     service_gateway_core
     rdws_shared_database
+    rdws_shared_utils
 )
 
 target_include_directories(auth_service PRIVATE

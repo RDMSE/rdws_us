@@ -38,6 +38,22 @@ std::vector<Farm> FarmRepository::findAll() {
   return farms;
 }
 
+std::vector<Farm> FarmRepository::findForMember(const std::string& userId) {
+  auto rs = db_.execQuery(
+      "SELECT f.id, f.public_id, f.name, ST_AsText(f.location) AS location, f.timezone, f.area, "
+      "ST_AsText(f.geometry) AS geometry, f.created_at, f.updated_at, f.updated_by, m.role "
+      "FROM farms f JOIN farm_members m ON m.farm_id = f.id "
+      "WHERE m.user_id = $1::bigint ORDER BY f.id",
+      {userId});
+  std::vector<Farm> farms;
+  while (rs->next()) {
+    Farm farm = farmFromRow(*rs);
+    farm.access = rs->getString("role");
+    farms.push_back(std::move(farm));
+  }
+  return farms;
+}
+
 std::optional<Farm> FarmRepository::findOne(const std::string& column, const std::string& value) {
   auto rs = db_.execQuery(std::string(kSelectCols) + " WHERE " + column + " = $1", {value});
   if (!rs->next()) {

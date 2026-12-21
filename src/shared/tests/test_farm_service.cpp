@@ -30,6 +30,7 @@ public:
   std::string currentOutline;
 
   std::vector<Farm> findAll() override { return {}; }
+  std::vector<Farm> findForMember(const std::string&) override { return {}; }
   std::optional<Farm> findById(const std::string&) override { return std::nullopt; }
   std::optional<Farm> findByPublicId(const std::string& publicId) override {
     if (publicId != kKnownFarm) {

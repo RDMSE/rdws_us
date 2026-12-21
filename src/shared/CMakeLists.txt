@@ -69,6 +69,8 @@ target_link_libraries(rdws_shared_json_utils PUBLIC
 add_library(rdws_shared_utils
     utils/authorization.cpp
     utils/authorization.h
+    utils/farm_access.cpp
+    utils/farm_access.h
     utils/lambda_params_helper.cpp
     utils/lambda_params_helper.h
     utils/metrics.cpp

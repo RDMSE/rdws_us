@@ -1,0 +1,23 @@
+meta {
+  name: List Farm Members
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/farms/:farmId/members
+  body: none
+  auth: bearer
+}
+
+params:path {
+  farmId: {{farmId}}
+}
+
+auth:bearer {
+  token: {{jwtToken}}
+}
+
+docs {
+  Admin only. `[{username, role, active, updated_at, updated_by}]`, by username.
+}

@@ -82,6 +82,7 @@ gtest_discover_tests(shared_file_image_store_tests)
 
 add_executable(shared_authorization_tests
     test_authorization.cpp
+    test_farm_access.cpp
 )
 target_link_libraries(shared_authorization_tests PRIVATE
     rdws_shared_utils
@@ -282,6 +283,23 @@ target_link_libraries(shared_farm_service_tests PRIVATE
     gtest
 )
 gtest_discover_tests(shared_farm_service_tests)
+
+add_executable(shared_farm_member_service_tests
+    test_farm_member_service.cpp
+    ${CMAKE_SOURCE_DIR}/src/shared/service/FarmMemberService.cpp
+)
+target_include_directories(shared_farm_member_service_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/shared
+)
+target_link_libraries(shared_farm_member_service_tests PRIVATE
+    rdws_shared_types
+    rdws_shared_database
+    rdws_shared_geo
+    rdws_shared_utils
+    gtest_main
+    gtest
+)
+gtest_discover_tests(shared_farm_member_service_tests)
 
 add_executable(shared_outline_tests
     test_outline.cpp

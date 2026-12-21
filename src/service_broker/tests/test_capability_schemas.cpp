@@ -153,3 +153,10 @@ TEST(CapabilitySchemas, ConfigVersionIsOptionalAndAPositiveInteger) {
     EXPECT_NE(withVersion(version).find("version"), std::string::npos) << version;
   }
 }
+
+TEST(CapabilitySchemas, FarmMemberRoleIsOperatorOrViewer) {
+  EXPECT_EQ(refused("farm_member.set", R"({"role":"operator"})"), "");
+  EXPECT_EQ(refused("farm_member.set", R"({"role":"viewer"})"), "");
+  EXPECT_NE(refused("farm_member.set", R"({"role":"admin"})"), "");
+  EXPECT_NE(refused("farm_member.set", R"({})"), "");
+}

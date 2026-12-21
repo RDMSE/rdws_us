@@ -2,17 +2,27 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //
-// FarmService — capabilities: farm.list, farm.get, farm.create, farm.update, farm.delete, and the
-// internal farm.ref. The API addresses a farm by its public id (UUID); the internal id never
+// FarmService — capabilities: farm.list, farm.get, farm.create, farm.update, farm.delete, the
+// members of a farm (farm_member.list, .set, .delete), and the internal farm.ref, farm.access and
+// farm.memberships. The API addresses a farm by its public id (UUID); the internal id never
 // leaves the backend, except to other services through farm.ref.
+//
+// Who sees a farm (docs/Plano_Acesso_Fazendas.md): admin sees all, anyone else the farms they
+// are a member of. Creating and deleting a farm, and changing its members, is for admin;
+// updating it needs operator on that farm.
 //
 
 #include "../../shared/broker/ServiceClient.h"
 #include "../../shared/database/postgresql_database.h"
 #include "../../shared/geo/outline.h"
+#include "../../shared/repository/FarmMemberRepository.h"
 #include "../../shared/repository/FarmRepository.h"
+#include "../../shared/service/FarmMemberService.h"
 #include "../../shared/service/FarmService.h"
+#include "../../shared/service/client/UserServiceClient.h"
+#include "../../shared/utils/authorization.h"
 #include "../../shared/utils/delete_handler.h"
+#include "../../shared/utils/farm_access.h"
 #include "../../shared/utils/json_helper.h"
 #include "../../shared/utils/lambda_params_helper.h"
 #include "../../shared/utils/capability_router.h"
@@ -38,6 +48,8 @@ namespace logger = rdws::utils::logger;
 using namespace servicegateway;
 using namespace rdws::database;
 using namespace rdws::farm;
+using rdws::utils::Caller;
+using rdws::utils::FarmRole;
 using rdws::utils::isNumericId;
 using rdws::utils::isUuid;
 using rdws::utils::ResponseHelper;
@@ -64,7 +76,30 @@ rapidjson::Value farmToJson(const Farm& f, rapidjson::Document::AllocatorType& a
   if (!f.updatedBy.empty()) {
     obj.set("updated_by", f.updatedBy);
   }
+  if (!f.access.empty()) {
+    obj.set("access", f.access);
+  }
   return obj.take();
+}
+
+rapidjson::Value memberToJson(const MemberView& m, rapidjson::Document::AllocatorType& alloc) {
+  JsonObj obj(alloc);
+  obj.set("username", m.username)
+    .set("role", m.role)
+    .set("active", m.active)
+    .set("updated_at", m.updatedAt);
+  if (!m.updatedBy.empty()) {
+    obj.set("updated_by", m.updatedBy);
+  }
+  return obj.take();
+}
+
+// The id path parameter: the problem, or "" when it is a UUID
+std::string checkFarmId(const std::string& id) {
+  if (id.empty()) {
+    return "Missing path parameter: id";
+  }
+  return isUuid(id) ? "" : "Invalid path parameter: id must be a UUID";
 }
 
 } // namespace
@@ -82,18 +117,24 @@ private:
   std::mutex dbMutex_;
   FarmRepository repo_;
   rdws::farm::FarmService svc_;
+  FarmMemberRepository memberRepo_;
+  rdws::auth::UserServiceClient users_;
+  FarmMemberService members_;
 
 public:
   AppFarmService(const std::string& serviceId, const std::string& machineName, std::string broker)
-      : gatewayAddress(std::move(broker)), repo_(db_), svc_(repo_) {
+      : gatewayAddress(std::move(broker)), repo_(db_), svc_(repo_), memberRepo_(db_),
+        users_(client), members_(repo_, memberRepo_, users_) {
     identity.machineName = machineName;
     identity.serviceName = "farm_service";
     identity.serviceId = serviceId;
     identity.version = rdws::version();
     identity.environment = rdws::Config().getEnvironment();
     identity.maxConcurrent = 20;
-    identity.capabilities = {"farm.list",   "farm.get",    "farm.create",
-                             "farm.update", "farm.delete", "farm.ref"};
+    identity.capabilities = {"farm.list",        "farm.get",         "farm.create",
+                             "farm.update",      "farm.delete",      "farm.ref",
+                             "farm.access",      "farm.memberships", "farm_member.list",
+                             "farm_member.set",  "farm_member.delete"};
   }
 
   bool initialize() {
@@ -135,15 +176,60 @@ private:
     static const std::unordered_map<std::string,
                                      rdws::utils::CapabilityHandler<rdws::farm::FarmService>>
         handlers = {
-            {"farm.list",   handleList},
-            {"farm.get",    handleGet},
-            {"farm.create", handleCreate},
-            {"farm.update", handleUpdate},
-            {"farm.delete",
+            {"farm.list",
              [this](const rdws::utils::CapabilityContext& ctx, rdws::farm::FarmService&) {
+               return handleList(ctx);
+             }},
+            {"farm.get",
+             [this](const rdws::utils::CapabilityContext& ctx, rdws::farm::FarmService& svc) {
+               return handleGet(ctx, svc);
+             }},
+            {"farm.create",
+             [](const rdws::utils::CapabilityContext& ctx, rdws::farm::FarmService& svc) {
+               if (auto denied = rdws::utils::requireAdmin(ctx.request)) {
+                 return std::move(*denied);
+               }
+               return handleCreate(ctx, svc);
+             }},
+            {"farm.update",
+             [this](const rdws::utils::CapabilityContext& ctx, rdws::farm::FarmService& svc) {
+               return handleUpdate(ctx, svc);
+             }},
+            {"farm.delete",
+             [this](const rdws::utils::CapabilityContext& ctx, rdws::farm::FarmService& svc) {
+               // The preview, for anyone who sees the farm; deleting takes an admin (checked in
+               // handleDeleteWithPreview)
+               const std::string id =
+                   rdws::utils::LambdaParamsHelper::getPathParam(ctx.request, "id");
+               if (isUuid(id) && svc.findByPublicId(id)) {
+                 const FarmRole role = members_.access(id, rdws::utils::callerOf(ctx.request));
+                 if (auto denied = rdws::utils::requireFarmRole(role, FarmRole::Viewer)) {
+                   return std::move(*denied);
+                 }
+               }
                return rdws::utils::handleDeleteWithPreview(ctx, db_, DeletionScope::Farm, "Farm");
              }},
             {"farm.ref",    handleRef},
+            {"farm.access",
+             [this](const rdws::utils::CapabilityContext& ctx, rdws::farm::FarmService& svc) {
+               return handleAccess(ctx, svc);
+             }},
+            {"farm.memberships",
+             [this](const rdws::utils::CapabilityContext& ctx, rdws::farm::FarmService&) {
+               return handleMemberships(ctx);
+             }},
+            {"farm_member.list",
+             [this](const rdws::utils::CapabilityContext& ctx, rdws::farm::FarmService&) {
+               return handleMemberList(ctx);
+             }},
+            {"farm_member.set",
+             [this](const rdws::utils::CapabilityContext& ctx, rdws::farm::FarmService&) {
+               return handleMemberSet(ctx);
+             }},
+            {"farm_member.delete",
+             [this](const rdws::utils::CapabilityContext& ctx, rdws::farm::FarmService&) {
+               return handleMemberDelete(ctx);
+             }},
         };
 
     try {
@@ -157,11 +243,11 @@ private:
     }
   }
 
-  static rapidjson::Document handleList(const rdws::utils::CapabilityContext& ctx,
-                                        rdws::farm::FarmService& svc) {
+  // The caller's farms only (all of them for admin), each with the caller's role on it
+  rapidjson::Document handleList(const rdws::utils::CapabilityContext& ctx) {
     const auto farms = [&] {
       auto t = ctx.profiler.scoped("db.query");
-      return svc.findAll();
+      return members_.visibleFarms(rdws::utils::callerOf(ctx.request));
     }();
 
     auto t = ctx.profiler.scoped("json.serialize");
@@ -174,23 +260,29 @@ private:
     });
   }
 
-  static rapidjson::Document handleGet(const rdws::utils::CapabilityContext& ctx,
-                                       rdws::farm::FarmService& svc) {
+  // 404 for an unknown farm, then 403 for one the caller isn't a member of
+  rapidjson::Document handleGet(const rdws::utils::CapabilityContext& ctx,
+                                rdws::farm::FarmService& svc) {
     const auto& req = ctx.request;
     const std::string id = rdws::utils::LambdaParamsHelper::getPathParam(req, "id");
-    if (id.empty()) {
-      return ResponseHelper::returnErrorDoc("Missing path parameter: id", 400);
-    }
-    if (!isUuid(id)) {
-      return ResponseHelper::returnErrorDoc("Invalid path parameter: id must be a UUID", 400);
+    if (const auto problem = checkFarmId(id); !problem.empty()) {
+      return ResponseHelper::returnErrorDoc(problem, 400);
     }
 
-    const auto farm = [&] {
+    auto farm = [&] {
       auto t = ctx.profiler.scoped("db.query");
       return svc.findByPublicId(id);
     }();
     if (!farm) {
       return ResponseHelper::returnErrorDoc("Farm not found", 404);
+    }
+    const Caller caller = rdws::utils::callerOf(req);
+    const FarmRole role = members_.access(id, caller);
+    if (auto denied = rdws::utils::requireFarmRole(role, FarmRole::Viewer)) {
+      return std::move(*denied);
+    }
+    if (caller.http) {
+      farm->access = rdws::utils::toString(role);
     }
 
     auto t = ctx.profiler.scoped("json.serialize");
@@ -236,15 +328,23 @@ private:
         201);
   }
 
-  static rapidjson::Document handleUpdate(const rdws::utils::CapabilityContext& ctx,
-                                          rdws::farm::FarmService& svc) {
+  // operator on that farm, or admin
+  rapidjson::Document handleUpdate(const rdws::utils::CapabilityContext& ctx,
+                                   rdws::farm::FarmService& svc) {
     const auto& req = ctx.request;
     const std::string id = rdws::utils::LambdaParamsHelper::getPathParam(req, "id");
-    if (id.empty()) {
-      return ResponseHelper::returnErrorDoc("Missing path parameter: id", 400);
+    if (const auto problem = checkFarmId(id); !problem.empty()) {
+      return ResponseHelper::returnErrorDoc(problem, 400);
     }
-    if (!isUuid(id)) {
-      return ResponseHelper::returnErrorDoc("Invalid path parameter: id must be a UUID", 400);
+    {
+      auto t = ctx.profiler.scoped("db.query");
+      if (!svc.findByPublicId(id)) {
+        return ResponseHelper::returnErrorDoc("Farm not found", 404);
+      }
+      const FarmRole role = members_.access(id, rdws::utils::callerOf(req));
+      if (auto denied = rdws::utils::requireFarmRole(role, FarmRole::Operator)) {
+        return std::move(*denied);
+      }
     }
 
     const std::string name = json::getString(req, "name").value_or(std::string{});
@@ -305,6 +405,146 @@ private:
     return ResponseHelper::returnDataDoc([&](auto& alloc) {
       return JsonObj(alloc).set("id", farm->id).set("public_id", farm->publicId).take();
     });
+  }
+
+  // Internal: the user's role on the farm ("operator", "viewer", or null when they aren't a
+  // member), with both ids of the farm. The caller decides about admin from the token, so this
+  // only reads farm_members. 404 for an unknown farm.
+  rapidjson::Document handleAccess(const rdws::utils::CapabilityContext& ctx,
+                                   rdws::farm::FarmService& svc) {
+    const auto& req = ctx.request;
+    if (auto denied = rdws::utils::requireInternal(req)) {
+      return std::move(*denied);
+    }
+    const std::string userId = json::getString(req, "user_id").value_or(std::string{});
+    const std::string publicId = json::getString(req, "public_id").value_or(std::string{});
+    if (!isNumericId(userId)) {
+      return ResponseHelper::returnErrorDoc("Invalid field: user_id must be numeric", 400);
+    }
+    if (!isUuid(publicId)) {
+      return ResponseHelper::returnErrorDoc("Invalid field: public_id must be a UUID", 400);
+    }
+
+    auto t = ctx.profiler.scoped("db.query");
+    const auto farm = svc.findByPublicId(publicId);
+    if (!farm) {
+      return ResponseHelper::returnErrorDoc("Farm not found", 404);
+    }
+    const auto role = memberRepo_.roleOf(publicId, userId);
+    return ResponseHelper::returnDataDoc([&](auto& alloc) {
+      return JsonObj(alloc)
+          .set("id", farm->id)
+          .set("public_id", farm->publicId)
+          .setOrNull("role", role)
+          .take();
+    });
+  }
+
+  // Internal: the farms the user is a member of, [{id, public_id, role}], to filter lists
+  rapidjson::Document handleMemberships(const rdws::utils::CapabilityContext& ctx) {
+    const auto& req = ctx.request;
+    if (auto denied = rdws::utils::requireInternal(req)) {
+      return std::move(*denied);
+    }
+    const std::string userId = json::getString(req, "user_id").value_or(std::string{});
+    if (!isNumericId(userId)) {
+      return ResponseHelper::returnErrorDoc("Invalid field: user_id must be numeric", 400);
+    }
+    const auto farms = [&] {
+      auto t = ctx.profiler.scoped("db.query");
+      return memberRepo_.farmsOf(userId);
+    }();
+    return ResponseHelper::returnDataDoc([&](auto& alloc) {
+      rapidjson::Value arr(rapidjson::kArrayType);
+      for (const auto& f : farms) {
+        arr.PushBack(JsonObj(alloc)
+                         .set("id", f.farmId)
+                         .set("public_id", f.farmPublicId)
+                         .set("role", f.role)
+                         .take(),
+                     alloc);
+      }
+      return arr;
+    });
+  }
+
+  // The farm id and the username of a member path: the problem, or "" when both are usable
+  static std::string checkMemberPath(const std::string& id, const std::string& username) {
+    if (auto problem = checkFarmId(id); !problem.empty()) {
+      return problem;
+    }
+    if (username.empty()) {
+      return "Missing path parameter: username";
+    }
+    return username.size() > 255 ? "Invalid path parameter: username is too long" : "";
+  }
+
+  rapidjson::Document handleMemberList(const rdws::utils::CapabilityContext& ctx) {
+    const auto& req = ctx.request;
+    if (auto denied = rdws::utils::requireAdmin(req)) {
+      return std::move(*denied);
+    }
+    const std::string id = rdws::utils::LambdaParamsHelper::getPathParam(req, "id");
+    if (const auto problem = checkFarmId(id); !problem.empty()) {
+      return ResponseHelper::returnErrorDoc(problem, 400);
+    }
+    const auto result = [&] {
+      auto t = ctx.profiler.scoped("db.query");
+      return members_.list(id);
+    }();
+    if (!result.isSuccess()) {
+      return ResponseHelper::returnErrorDoc(result.getErrorMessage(), result.getStatusCode());
+    }
+    return ResponseHelper::returnDataDoc([&](auto& alloc) {
+      rapidjson::Value arr(rapidjson::kArrayType);
+      for (const auto& m : result.getData()) {
+        arr.PushBack(memberToJson(m, alloc), alloc);
+      }
+      return arr;
+    });
+  }
+
+  // Adds the user to the farm or changes their role: {role}
+  rapidjson::Document handleMemberSet(const rdws::utils::CapabilityContext& ctx) {
+    const auto& req = ctx.request;
+    if (auto denied = rdws::utils::requireAdmin(req)) {
+      return std::move(*denied);
+    }
+    const std::string id = rdws::utils::LambdaParamsHelper::getPathParam(req, "id");
+    const std::string username = rdws::utils::LambdaParamsHelper::getPathParam(req, "username");
+    if (const auto problem = checkMemberPath(id, username); !problem.empty()) {
+      return ResponseHelper::returnErrorDoc(problem, 400);
+    }
+    const std::string role = json::getString(req, "role").value_or(std::string{});
+    if (role.empty()) {
+      return ResponseHelper::returnErrorDoc("Missing field: role", 400);
+    }
+    const auto result = [&] {
+      auto t = ctx.profiler.scoped("db.query");
+      return members_.set(id, username, role, json::getActorSubjectOrDefault(req));
+    }();
+    if (!result.isSuccess()) {
+      return ResponseHelper::returnErrorDoc(result.getErrorMessage(), result.getStatusCode());
+    }
+    return ResponseHelper::returnDataDoc(
+        [&](auto& alloc) { return memberToJson(result.getData(), alloc); });
+  }
+
+  rapidjson::Document handleMemberDelete(const rdws::utils::CapabilityContext& ctx) {
+    const auto& req = ctx.request;
+    if (auto denied = rdws::utils::requireAdmin(req)) {
+      return std::move(*denied);
+    }
+    const std::string id = rdws::utils::LambdaParamsHelper::getPathParam(req, "id");
+    const std::string username = rdws::utils::LambdaParamsHelper::getPathParam(req, "username");
+    if (const auto problem = checkMemberPath(id, username); !problem.empty()) {
+      return ResponseHelper::returnErrorDoc(problem, 400);
+    }
+    auto t = ctx.profiler.scoped("db.query");
+    const auto result = members_.remove(id, username);
+    return result.isSuccess()
+               ? ResponseHelper::returnSuccessDoc()
+               : ResponseHelper::returnErrorDoc(result.getErrorMessage(), result.getStatusCode());
   }
 };
 
