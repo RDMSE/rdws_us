@@ -10,7 +10,7 @@ sem schema registrado (leituras, deletes) não é validada aqui.
 
 | Arquivo | Capabilities |
 |---|---|
-| `farm_schemas.h` | `farm.create`, `farm.update` |
+| `farm_schemas.h` | `farm.create`, `farm.update`, `farm_member.set` |
 | `field_schemas.h` | `field.create`, `field.update` |
 | `device_schemas.h` | `device.create`, `device.update` |
 | `sensor_schemas.h` | `sensor.create`, `sensor.update` |

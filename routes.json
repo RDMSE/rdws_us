@@ -14,6 +14,20 @@
     "updatedAt": "2026-06-18T00:00:00Z"
   },
   {
+    "id": "user-list",
+    "name": "GET /users → user.list",
+    "inputCapability": "user.list",
+    "outputCapability": "user.list",
+    "httpMethod": "GET",
+    "httpPath": "/users",
+    "priority": 10,
+    "enabled": true,
+    "condition": null,
+    "fallbackCapability": null,
+    "createdAt": "2026-12-21T00:00:00Z",
+    "updatedAt": "2026-12-21T00:00:00Z"
+  },
+  {
     "id": "farm-list",
     "name": "GET /farms → farm.list",
     "inputCapability": "farm.list",
@@ -82,6 +96,48 @@
     "fallbackCapability": null,
     "createdAt": "2026-06-18T00:00:00Z",
     "updatedAt": "2026-06-18T00:00:00Z"
+  },
+  {
+    "id": "farm-member-list",
+    "name": "GET /farms/{id}/members → farm_member.list",
+    "inputCapability": "farm_member.list",
+    "outputCapability": "farm_member.list",
+    "httpMethod": "GET",
+    "httpPath": "/farms/{id}/members",
+    "priority": 20,
+    "enabled": true,
+    "condition": null,
+    "fallbackCapability": null,
+    "createdAt": "2026-12-21T00:00:00Z",
+    "updatedAt": "2026-12-21T00:00:00Z"
+  },
+  {
+    "id": "farm-member-set",
+    "name": "PUT /farms/{id}/members/{username} → farm_member.set",
+    "inputCapability": "farm_member.set",
+    "outputCapability": "farm_member.set",
+    "httpMethod": "PUT",
+    "httpPath": "/farms/{id}/members/{username}",
+    "priority": 20,
+    "enabled": true,
+    "condition": null,
+    "fallbackCapability": null,
+    "createdAt": "2026-12-21T00:00:00Z",
+    "updatedAt": "2026-12-21T00:00:00Z"
+  },
+  {
+    "id": "farm-member-delete",
+    "name": "DELETE /farms/{id}/members/{username} → farm_member.delete",
+    "inputCapability": "farm_member.delete",
+    "outputCapability": "farm_member.delete",
+    "httpMethod": "DELETE",
+    "httpPath": "/farms/{id}/members/{username}",
+    "priority": 20,
+    "enabled": true,
+    "condition": null,
+    "fallbackCapability": null,
+    "createdAt": "2026-12-21T00:00:00Z",
+    "updatedAt": "2026-12-21T00:00:00Z"
   },
   {
     "id": "field-list",

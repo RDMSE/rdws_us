@@ -88,6 +88,17 @@ const std::string FARM_UPDATE_SCHEMA = R"({
         "required": ["name"]
     })";
 
+// JSON Schema for the `farm_member.set` capability request body (PUT /farms/{id}/members/{username}).
+const std::string FARM_MEMBER_SET_SCHEMA = R"({
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "title": "farm_member.set",
+        "properties": {
+            "role": { "type": "string", "enum": ["operator", "viewer"] }
+        },
+        "required": ["role"]
+    })";
+
 } // namespace servicegateway::schemas
 
 #endif // RDWS_US_FARM_SCHEMAS_H

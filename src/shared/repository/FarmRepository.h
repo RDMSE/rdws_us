@@ -23,6 +23,9 @@ struct Farm {
   std::string createdAt;
   std::string updatedAt;
   std::string updatedBy;
+  // The caller's role on it ("admin", "operator" or "viewer"): set by findForMember and by the
+  // farm service, empty for a caller without HTTP identity
+  std::string access;
 };
 
 struct FarmCreate {
@@ -46,6 +49,8 @@ struct FarmUpdate {
 class IFarmRepository : public rdws::geo::IOutlineChecker {
 public:
   [[nodiscard]] virtual std::vector<Farm> findAll() = 0;
+  // The farms the user is a member of, with access = their role on each
+  [[nodiscard]] virtual std::vector<Farm> findForMember(const std::string& userId) = 0;
   // By the internal id: only for other services (farm.ref), never from an API path
   [[nodiscard]] virtual std::optional<Farm> findById(const std::string& id) = 0;
   [[nodiscard]] virtual std::optional<Farm> findByPublicId(const std::string& publicId) = 0;
@@ -63,6 +68,7 @@ public:
   explicit FarmRepository(rdws::database::IDatabase& db) : db_(db) {}
 
   [[nodiscard]] std::vector<Farm> findAll() override;
+  [[nodiscard]] std::vector<Farm> findForMember(const std::string& userId) override;
   [[nodiscard]] std::optional<Farm> findById(const std::string& id) override;
   [[nodiscard]] std::optional<Farm> findByPublicId(const std::string& publicId) override;
   [[nodiscard]] rdws::geo::OutlineCheck checkOutline(const std::string& wkt) override;

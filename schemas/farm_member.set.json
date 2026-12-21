@@ -1,0 +1,17 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "title": "farm_member.set",
+  "properties": {
+    "role": {
+      "type": "string",
+      "enum": [
+        "operator",
+        "viewer"
+      ]
+    }
+  },
+  "required": [
+    "role"
+  ]
+}

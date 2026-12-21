@@ -17,6 +17,7 @@ const std::map<std::string, std::string>& capabilitySchemas() {
   static const std::map<std::string, std::string> schemas = {
       {"farm.create", FARM_CREATE_SCHEMA},
       {"farm.update", FARM_UPDATE_SCHEMA},
+      {"farm_member.set", FARM_MEMBER_SET_SCHEMA},
       {"field.create", FIELD_CREATE_SCHEMA},
       {"field.update", FIELD_UPDATE_SCHEMA},
       {"device.create", DEVICE_CREATE_SCHEMA},

@@ -5,8 +5,8 @@
 
 // DELETE /farms|fields|devices|sensors/{id}?preview=true|false, the same in the four services:
 // without preview=false nothing is deleted, and both answers say what goes (deletion.h). Any
-// authenticated user may preview; deleting takes an admin, until farm ownership decides who may
-// change what (farm members, not designed yet).
+// authenticated user may preview; deleting takes an admin. The farm service lets only the farm's
+// members preview (docs/Plano_Acesso_Fazendas.md); the other three follow in its delivery 2.
 
 #include "../database/deletion.h"
 #include "authorization.h"

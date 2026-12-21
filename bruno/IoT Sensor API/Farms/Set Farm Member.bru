@@ -1,0 +1,31 @@
+meta {
+  name: Set Farm Member
+  type: http
+  seq: 8
+}
+
+put {
+  url: {{baseUrl}}/farms/:farmId/members/:username
+  body: json
+  auth: bearer
+}
+
+params:path {
+  farmId: {{farmId}}
+  username: viewer_user
+}
+
+auth:bearer {
+  token: {{jwtToken}}
+}
+
+body:json {
+  {
+    "role": "viewer"
+  }
+}
+
+docs {
+  Admin only. Adds the user to the farm, or changes their role (`operator` or `viewer`), and
+  returns the member. An admin can't be added (400): they already see every farm.
+}

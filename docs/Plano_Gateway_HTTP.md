@@ -445,9 +445,10 @@ de recursos (IDOR — Insecure Direct Object Reference).
   internos, `onboard[].sensor_id` da config entregue à estação; na API, o `sensor_id` da config é
   o UUID desde a RDWS-322). O `psk_identity` continua separado do `public_id` (`Plano_DeviceCredentials.md`).
 
-**Fase 13c — dono e acesso cruzado (403)**, sem data (RDWS-189): não há relação usuário↔farm.
-`farm_members (user_id, farm_id, role)`, listas filtradas pelas farms do usuário e `403` no
-acesso cruzado; junto com o `rdws_web`, quando houver um segundo usuário de verdade.
+**Fase 13c — dono e acesso cruzado (403)**, em andamento (RDWS-189): plano em
+`docs/Plano_Acesso_Fazendas.md`, com as decisões A1–A12 aceitas em 2026-12-21. A entrega 1
+(RDWS-342) traz `farm_members` (V28), os membros por fazenda e a checagem nas rotas de fazenda.
+Talhões, devices, sensores e leituras ficam para a entrega 2.
 
 ---
 
@@ -823,7 +824,7 @@ A reconexão do `ServiceClient` (RDWS-92) e a autenticação do CRUD de `/routes
 também. O que sobra deste plano, em ordem sugerida de valor:
 
 1. Trocar a senha do admin no QA e criar um usuário próprio para o deploy (RDWS-187).
-2. Fase 13c (dono e acesso cruzado), com o `rdws_web` (RDWS-189).
+2. Fase 13c (dono e acesso cruzado), com o `rdws_web` (RDWS-189, `docs/Plano_Acesso_Fazendas.md`).
 3. Wrappers semânticos do `ResponseHelper`, metadados livres do device, testes de carga.
 4. Fase 14 (multi-instância) e migrar `routes.json`/`GatewayConfig` para o banco — por
    último, sem data.
