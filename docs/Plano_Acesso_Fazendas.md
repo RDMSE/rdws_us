@@ -78,6 +78,12 @@ usuário não vê a fazenda.
 A entrega 1 é a RDWS-342. A pré-visualização do delete da fazenda, que era aberta a qualquer usuário
 autenticado, passou a pedir acesso à fazenda; apagar de fato continua só com o `admin`.
 
+A entrega 2 é a RDWS-344. Nenhum `PUT` de talhão ou de device troca o pai, então mover entre fazendas
+não existe na API e não precisou de checagem. O helper ficou como `checkFarm` e `farmScopeOf`, em
+`src/shared/utils/farm_access.h`, e o delete de talhão, device e sensor passou para o `operator` da
+fazenda. No e2e, uma leitura de sensor pedida por um membro levou ~7 ms, contra ~4 ms do `admin`
+(sem a consulta): o cache de A6 não é preciso por ora.
+
 Cada entrega vai ao QA antes da seguinte. A 1 não muda nada para quem já existe (A7). A 2 é a que fecha o
 acesso cruzado. Tempo de trabalho do Claude, aproximado: ~40 min na 1, ~60 min na 2, ~20 min na 3 e
 ~30 min na 4, ~2 h 30 min ao todo. Não inclui revisão, commit, merge e validação em QA.

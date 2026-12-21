@@ -22,6 +22,8 @@ public:
   // tem nenhum device" em vez de "esse campo não existe".
   [[nodiscard]] rdws::types::ServiceResult<std::vector<Device>>
   findAll(const std::string& fieldPublicId = {});
+  // Under any of these parents (public ids), for a list filtered by farm access
+  [[nodiscard]] std::vector<Device> findInFields(const std::vector<std::string>& fieldPublicIds);
   // By the internal id, for internal capabilities
   [[nodiscard]] std::optional<Device> findById(const std::string& id);
   [[nodiscard]] std::optional<Device> findByPublicId(const std::string& publicId);

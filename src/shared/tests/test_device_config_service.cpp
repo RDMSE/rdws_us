@@ -77,6 +77,7 @@ public:
     return {sensor("31", kTemp, "temperature"), sensor("32", kHumidity, "humidity"),
             sensor("33", kPress, "pressure")};
   }
+  std::vector<Sensor> findInDevices(const std::vector<std::string>&) override { return {}; }
   std::optional<Sensor> findById(const std::string&) override { return std::nullopt; }
   std::optional<Sensor> findByPublicId(const std::string&) override { return std::nullopt; }
   std::string create(const rdws::sensor::SensorCreate&) override { return {}; }

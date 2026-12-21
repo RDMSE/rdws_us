@@ -54,6 +54,11 @@ public:
     listedFarm = farmPublicId;
     return {};
   }
+  std::vector<std::string> listedFarms;
+  std::vector<Field> findInFarms(const std::vector<std::string>& farmPublicIds) override {
+    listedFarms = farmPublicIds;
+    return {};
+  }
   std::optional<Field> findById(const std::string&) override { return std::nullopt; }
   std::optional<Field> findByPublicId(const std::string& publicId) override {
     if (publicId != kField) {

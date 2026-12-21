@@ -10,6 +10,7 @@ target_link_libraries(field_service PRIVATE
     rdws_shared_config
     rdws_shared_database
     rdws_shared_geo
+    rdws_shared_utils
 )
 
 target_include_directories(field_service PRIVATE

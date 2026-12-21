@@ -29,6 +29,10 @@ ServiceResult<std::vector<Sensor>> SensorService::findAll(const std::string& dev
   return ServiceResult<std::vector<Sensor>>::success(repo_.findAll(devicePublicId));
 }
 
+std::vector<Sensor> SensorService::findInDevices(const std::vector<std::string>& devicePublicIds) {
+  return repo_.findInDevices(devicePublicIds);
+}
+
 std::optional<Sensor> SensorService::findById(const std::string& id) {
   return repo_.findById(id);
 }

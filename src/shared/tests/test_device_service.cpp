@@ -40,6 +40,10 @@ public:
     }
     return {.found = false, .statusCode = statusWhenMissing, .errorMessage = "gateway down"};
   }
+  rdws::types::ServiceResult<std::vector<std::string>>
+  inFarms(const std::vector<std::string>&) override {
+    return rdws::types::ServiceResult<std::vector<std::string>>::success({kField});
+  }
 };
 
 class FakeDeviceRepo : public IDeviceRepository {
@@ -49,6 +53,11 @@ public:
 
   std::vector<Device> findAll(const std::string& fieldPublicId) override {
     listedField = fieldPublicId;
+    return {};
+  }
+  std::vector<std::string> listedFields;
+  std::vector<Device> findInFields(const std::vector<std::string>& fieldPublicIds) override {
+    listedFields = fieldPublicIds;
     return {};
   }
   std::optional<Device> findById(const std::string& id) override {

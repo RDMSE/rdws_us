@@ -3,8 +3,10 @@
 
 //
 // FieldService — capabilities: field.list, field.get, field.create, field.update, field.delete,
-// and the internal field.ref. The API addresses a field, and its farm, by public id (UUID);
-// the internal ids never leave the backend, except to other services through field.ref.
+// and the internal field.ref and field.in_farms. The API addresses a field, and its farm, by
+// public id (UUID); the internal ids never leave the backend, except to other services through
+// field.ref. A user sees the fields of their farms and changes them as the farm's operator
+// (docs/Plano_Acesso_Fazendas.md).
 //
 
 #include "../../shared/broker/ServiceClient.h"
@@ -13,7 +15,9 @@
 #include "../../shared/repository/FieldRepository.h"
 #include "../../shared/service/FieldService.h"
 #include "../../shared/service/client/FarmServiceClient.h"
+#include "../../shared/utils/authorization.h"
 #include "../../shared/utils/delete_handler.h"
+#include "../../shared/utils/farm_access.h"
 #include "../../shared/utils/json_helper.h"
 #include "../../shared/utils/lambda_params_helper.h"
 #include "../../shared/utils/capability_router.h"
@@ -41,6 +45,7 @@ using rdws::utils::isNumericId;
 using rdws::utils::isUuid;
 using rdws::utils::ResponseHelper;
 using json::JsonObj;
+using rdws::utils::FarmRole;
 
 namespace {
 
@@ -97,8 +102,8 @@ public:
     identity.version = rdws::version();
     identity.environment = rdws::Config().getEnvironment();
     identity.maxConcurrent = 20;
-    identity.capabilities = {"field.list",   "field.get",    "field.create",
-                             "field.update", "field.delete", "field.ref"};
+    identity.capabilities = {"field.list",   "field.get",    "field.create", "field.update",
+                             "field.delete", "field.ref",    "field.in_farms"};
   }
 
   bool initialize() {
@@ -137,19 +142,25 @@ private:
     const std::string cap = json::getString(request, "capability").value_or(std::string{});
     logger::info("Dispatching capability", cap);
 
-    static const std::unordered_map<std::string,
-                                     rdws::utils::CapabilityHandler<rdws::field::FieldService>>
-        handlers = {
-            {"field.list",   handleList},
-            {"field.get",    handleGet},
-            {"field.create", handleCreate},
-            {"field.update", handleUpdate},
-            {"field.delete",
-             [this](const rdws::utils::CapabilityContext& ctx, rdws::field::FieldService&) {
-               return rdws::utils::handleDeleteWithPreview(ctx, db_, DeletionScope::Field, "Field");
-             }},
-            {"field.ref",    handleRef},
-        };
+    using Svc = rdws::field::FieldService;
+    using Ctx = rdws::utils::CapabilityContext;
+    const std::unordered_map<std::string, rdws::utils::CapabilityHandler<Svc>> handlers = {
+        {"field.list", [this](const Ctx& ctx, Svc& svc) { return handleList(ctx, svc); }},
+        {"field.get", [this](const Ctx& ctx, Svc& svc) { return handleGet(ctx, svc); }},
+        {"field.create", [this](const Ctx& ctx, Svc& svc) { return handleCreate(ctx, svc); }},
+        {"field.update", [this](const Ctx& ctx, Svc& svc) { return handleUpdate(ctx, svc); }},
+        {"field.delete",
+         [this](const Ctx& ctx, Svc& svc) {
+           return rdws::utils::handleDeleteWithPreview(
+               ctx, db_, DeletionScope::Field, "Field", [&](bool preview) {
+                 return checkField(ctx.request,
+                                   rdws::utils::LambdaParamsHelper::getPathParam(ctx.request, "id"),
+                                   svc, preview ? FarmRole::Viewer : FarmRole::Operator);
+               });
+         }},
+        {"field.ref", handleRef},
+        {"field.in_farms", handleInFarms},
+    };
 
     try {
       rdws::utils::Profiler profiler(identity.serviceId);
@@ -162,33 +173,66 @@ private:
     }
   }
 
-  static rapidjson::Document handleList(const rdws::utils::CapabilityContext& ctx,
-                                        rdws::field::FieldService& svc) {
+  // The field of `id` must be in a farm where the caller has `need`. An id nobody has passes,
+  // for the handler's 404.
+  [[nodiscard]] std::optional<rapidjson::Document> checkField(const rapidjson::Value& req,
+                                                              const std::string& id,
+                                                              rdws::field::FieldService& svc,
+                                                              FarmRole need) {
+    if (!isUuid(id)) {
+      return std::nullopt;
+    }
+    const auto field = svc.findByPublicId(id);
+    if (!field) {
+      return std::nullopt;
+    }
+    return rdws::utils::checkFarm(req, farmValidator_, field->farmPublicId, need);
+  }
+
+  // With farm_id, that farm's fields (403 without access to it); without, the fields of the
+  // farms the caller sees
+  rapidjson::Document handleList(const rdws::utils::CapabilityContext& ctx,
+                                 rdws::field::FieldService& svc) {
     const auto& req = ctx.request;
     const std::string farmId = rdws::utils::LambdaParamsHelper::getStringQueryParam(req, "farm_id");
     if (!farmId.empty() && !isUuid(farmId)) {
       return ResponseHelper::returnErrorDoc("Invalid field: farm_id must be a UUID", 400);
     }
-    const auto result = [&] {
+    std::vector<Field> fields;
+    if (!farmId.empty()) {
+      if (auto denied = rdws::utils::checkFarm(req, farmValidator_, farmId, FarmRole::Viewer)) {
+        return std::move(*denied);
+      }
+      const auto result = [&] {
+        auto t = ctx.profiler.scoped("db.query");
+        return svc.findAll(farmId);
+      }();
+      if (result.isError()) {
+        return ResponseHelper::returnErrorDoc(result.getErrorMessage(), result.getStatusCode());
+      }
+      fields = result.getData();
+    } else {
+      const auto scope = rdws::utils::farmScopeOf(req, farmValidator_);
+      if (scope.isError()) {
+        return ResponseHelper::returnErrorDoc(scope.getErrorMessage(), scope.getStatusCode());
+      }
       auto t = ctx.profiler.scoped("db.query");
-      return svc.findAll(farmId);
-    }();
-    if (result.isError()) {
-      return ResponseHelper::returnErrorDoc(result.getErrorMessage(), result.getStatusCode());
+      fields = scope.getData().all ? svc.findAll().getData()
+                                   : svc.findInFarms(scope.getData().farms);
     }
 
     auto t = ctx.profiler.scoped("json.serialize");
     return ResponseHelper::returnDataDoc([&](auto& alloc) {
       rapidjson::Value arr(rapidjson::kArrayType);
-      for (const auto& f : result.getData()) {
+      for (const auto& f : fields) {
         arr.PushBack(fieldToJson(f, alloc), alloc);
       }
       return arr;
     });
   }
 
-  static rapidjson::Document handleGet(const rdws::utils::CapabilityContext& ctx,
-                                       rdws::field::FieldService& svc) {
+  rapidjson::Document handleGet(const rdws::utils::CapabilityContext& ctx,
+                                rdws::field::FieldService& svc) {
     const auto& req = ctx.request;
     const std::string id = rdws::utils::LambdaParamsHelper::getPathParam(req, "id");
     if (id.empty()) {
@@ -205,14 +249,18 @@ private:
     if (!field) {
       return ResponseHelper::returnErrorDoc("Field not found", 404);
     }
+    if (auto denied =
+            rdws::utils::checkFarm(req, farmValidator_, field->farmPublicId, FarmRole::Viewer)) {
+      return std::move(*denied);
+    }
 
     auto t = ctx.profiler.scoped("json.serialize");
     return ResponseHelper::returnDataDoc(
         [&](auto& alloc) { return fieldToJson(field.value(), alloc); });
   }
 
-  static rapidjson::Document handleCreate(const rdws::utils::CapabilityContext& ctx,
-                                          rdws::field::FieldService& svc) {
+  rapidjson::Document handleCreate(const rdws::utils::CapabilityContext& ctx,
+                                   rdws::field::FieldService& svc) {
     const auto& req = ctx.request;
     std::string farmId = json::getString(req, "farm_id").value_or(std::string{});
     std::string name = json::getString(req, "name").value_or(std::string{});
@@ -234,6 +282,10 @@ private:
     const auto input = rdws::geo::readCreate(req);
     if (!input.problem.empty()) {
       return ResponseHelper::returnErrorDoc(input.problem, 400);
+    }
+
+    if (auto denied = rdws::utils::checkFarm(req, farmValidator_, farmId, FarmRole::Operator)) {
+      return std::move(*denied);
     }
 
     const FieldCreate data {
@@ -260,8 +312,8 @@ private:
         201);
   }
 
-  static rapidjson::Document handleUpdate(const rdws::utils::CapabilityContext& ctx,
-                                          rdws::field::FieldService& svc) {
+  rapidjson::Document handleUpdate(const rdws::utils::CapabilityContext& ctx,
+                                   rdws::field::FieldService& svc) {
     const auto& req = ctx.request;
     const std::string id = rdws::utils::LambdaParamsHelper::getPathParam(req, "id");
     if (id.empty()) {
@@ -290,6 +342,9 @@ private:
     }
     data.outline = std::move(input.outline);
     data.area = std::move(input.area);
+    if (auto denied = checkField(req, id, svc, FarmRole::Operator)) {
+      return std::move(*denied);
+    }
     auto t = ctx.profiler.scoped("db.query");
     const auto result = svc.update(id, data);
     return result.isSuccess()
@@ -333,6 +388,37 @@ private:
           .set("farm_id", field->farmId)
           .set("farm_public_id", field->farmPublicId)
           .take();
+    });
+  }
+
+  // Internal: the fields under any of {"farm_ids": [UUID...]}, [{id, public_id, farm_id}] with
+  // public ids, so that device_service can filter its list by the farms a user sees
+  static rapidjson::Document handleInFarms(const rdws::utils::CapabilityContext& ctx,
+                                           rdws::field::FieldService& svc) {
+    const auto& req = ctx.request;
+    if (auto denied = rdws::utils::requireInternal(req)) {
+      return std::move(*denied);
+    }
+    const auto farmIds = rdws::utils::uuidList(req, "farm_ids");
+    if (!farmIds) {
+      return ResponseHelper::returnErrorDoc("Invalid field: farm_ids must be an array of UUIDs",
+                                            400);
+    }
+    const auto fields = [&] {
+      auto t = ctx.profiler.scoped("db.query");
+      return svc.findInFarms(*farmIds);
+    }();
+    return ResponseHelper::returnDataDoc([&](auto& alloc) {
+      rapidjson::Value arr(rapidjson::kArrayType);
+      for (const auto& f : fields) {
+        arr.PushBack(JsonObj(alloc)
+                         .set("id", f.id)
+                         .set("public_id", f.publicId)
+                         .set("farm_id", f.farmPublicId)
+                         .take(),
+                     alloc);
+      }
+      return arr;
     });
   }
 };

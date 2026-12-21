@@ -50,6 +50,11 @@ Caller callerOf(const rapidjson::Value& request) {
   return caller;
 }
 
+bool unrestricted(const rapidjson::Value& request) {
+  const auto caller = callerOf(request);
+  return !caller.http || caller.admin;
+}
+
 std::optional<rapidjson::Document> requireFarmRole(FarmRole have, FarmRole need) {
   if (have >= need) {
     return std::nullopt;
@@ -61,6 +66,55 @@ std::optional<rapidjson::Document> requireFarmRole(FarmRole have, FarmRole need)
                                             ? "Forbidden: admin role required"
                                             : "Forbidden: admin or operator role required",
                                         403);
+}
+
+std::optional<rapidjson::Document> checkFarm(const rapidjson::Value& request,
+                                             rdws::farm::IFarmAccess& access,
+                                             const std::string& farmPublicId, FarmRole need) {
+  const auto caller = callerOf(request);
+  if (!caller.http || caller.admin) {
+    return std::nullopt;
+  }
+  if (caller.userId.empty()) {
+    return requireFarmRole(FarmRole::None, need);
+  }
+  const auto role = access.roleOf(caller.userId, farmPublicId);
+  if (role.isError()) {
+    return ResponseHelper::returnErrorDoc(role.getErrorMessage(), role.getStatusCode());
+  }
+  return requireFarmRole(farmRoleFromString(role.getData()), need);
+}
+
+std::optional<std::vector<std::string>> uuidList(const rapidjson::Value& request, const char* key) {
+  const auto* list = json::getArray(request, key);
+  if (list == nullptr) {
+    return std::nullopt;
+  }
+  std::vector<std::string> out;
+  for (const auto& v : list->GetArray()) {
+    if (!v.IsString() || !isUuid(v.GetString())) {
+      return std::nullopt;
+    }
+    out.emplace_back(v.GetString());
+  }
+  return out;
+}
+
+rdws::types::ServiceResult<FarmScope> farmScopeOf(const rapidjson::Value& request,
+                                                  rdws::farm::IFarmAccess& access) {
+  using Result = rdws::types::ServiceResult<FarmScope>;
+  const auto caller = callerOf(request);
+  if (!caller.http || caller.admin) {
+    return Result::success({.all = true, .farms = {}});
+  }
+  if (caller.userId.empty()) {
+    return Result::success({});
+  }
+  auto farms = access.farmsOf(caller.userId);
+  if (farms.isError()) {
+    return Result::error(farms.getErrorMessage(), farms.getStatusCode());
+  }
+  return Result::success({.all = false, .farms = farms.getData()});
 }
 
 } // namespace rdws::utils

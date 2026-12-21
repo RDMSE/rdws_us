@@ -4,6 +4,7 @@
 #include "FarmServiceClient.h"
 
 #include "../../broker/ServiceClient.h"
+#include "invoke_data.h"
 #include "../../utils/json_helper.h"
 #include "../../utils/logger.h"
 
@@ -60,6 +61,38 @@ FarmValidation FarmServiceClient::resolve(const std::string& farmPublicId) {
 
   const int envelopeStatus = json::getInt(envelope, "statusCode").value_or(404);
   return {.found = false, .statusCode = envelopeStatus, .errorMessage = "Farm not found"};
+}
+
+rdws::types::ServiceResult<std::string> FarmServiceClient::roleOf(const std::string& userId,
+                                                                const std::string& farmPublicId) {
+  rapidjson::Document data;
+  rapidjson::Value dataValue = json::JsonObj(data.GetAllocator())
+                                   .set("user_id", userId)
+                                   .set("public_id", farmPublicId)
+                                   .take();
+  data.Swap(dataValue);
+  auto answer = rdws::service::invokeData(client_, "farm.access", data);
+  if (answer.isError()) {
+    return rdws::types::ServiceResult<std::string>::error(answer.getErrorMessage(),
+                                                          answer.getStatusCode());
+  }
+  // role is null when the user has no row for the farm
+  return rdws::types::ServiceResult<std::string>::success(
+      json::getString(answer.getData(), "role").value_or(""));
+}
+
+rdws::types::ServiceResult<std::vector<std::string>>
+FarmServiceClient::farmsOf(const std::string& userId) {
+  rapidjson::Document data;
+  rapidjson::Value dataValue = json::JsonObj(data.GetAllocator()).set("user_id", userId).take();
+  data.Swap(dataValue);
+  auto answer = rdws::service::invokeData(client_, "farm.memberships", data);
+  if (answer.isError()) {
+    return rdws::types::ServiceResult<std::vector<std::string>>::error(answer.getErrorMessage(),
+                                                                       answer.getStatusCode());
+  }
+  return rdws::types::ServiceResult<std::vector<std::string>>::success(
+      rdws::service::stringsOf(answer.getData(), "public_id"));
 }
 
 } // namespace rdws::farm

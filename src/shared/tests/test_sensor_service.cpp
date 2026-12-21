@@ -36,6 +36,10 @@ public:
     }
     return {.found = false, .statusCode = statusWhenMissing, .errorMessage = "gateway down"};
   }
+  rdws::types::ServiceResult<std::vector<std::string>>
+  inFarms(const std::vector<std::string>&) override {
+    return rdws::types::ServiceResult<std::vector<std::string>>::success({kDevice});
+  }
 };
 
 class FakeSensorRepo : public ISensorRepository {
@@ -45,6 +49,11 @@ public:
 
   std::vector<Sensor> findAll(const std::string& devicePublicId) override {
     listedDevice = devicePublicId;
+    return {};
+  }
+  std::vector<std::string> listedDevices;
+  std::vector<Sensor> findInDevices(const std::vector<std::string>& devicePublicIds) override {
+    listedDevices = devicePublicIds;
     return {};
   }
   std::optional<Sensor> findById(const std::string&) override { return std::nullopt; }

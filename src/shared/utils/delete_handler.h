@@ -4,9 +4,10 @@
 #pragma once
 
 // DELETE /farms|fields|devices|sensors/{id}?preview=true|false, the same in the four services:
-// without preview=false nothing is deleted, and both answers say what goes (deletion.h). Any
-// authenticated user may preview; deleting takes an admin. The farm service lets only the farm's
-// members preview (docs/Plano_Acesso_Fazendas.md); the other three follow in its delivery 2.
+// without preview=false nothing is deleted, and both answers say what goes (deletion.h). Without a
+// guard, anyone may preview and deleting takes an admin. The services pass one that asks for the
+// farm (docs/Plano_Acesso_Fazendas.md): its members preview, and its operator deletes a field,
+// device or sensor (a farm still takes an admin).
 
 #include "../database/deletion.h"
 #include "authorization.h"
@@ -19,15 +20,21 @@
 
 #include <rapidjson/document.h>
 
+#include <functional>
+#include <optional>
 #include <string>
 
 namespace rdws::utils {
 
+// Called once the request is valid, with `preview`: nothing to go on, or the response to give.
+// It lets an id nobody has through, for the 404.
+using DeleteGuard = std::function<std::optional<rapidjson::Document>(bool preview)>;
+
 // `noun` names the entity in messages ("Farm")
-[[nodiscard]] inline rapidjson::Document handleDeleteWithPreview(const CapabilityContext& ctx,
-                                                                 rdws::database::IDatabase& db,
-                                                                 rdws::database::DeletionScope scope,
-                                                                 const std::string& noun) {
+[[nodiscard]] inline rapidjson::Document
+handleDeleteWithPreview(const CapabilityContext& ctx, rdws::database::IDatabase& db,
+                        rdws::database::DeletionScope scope, const std::string& noun,
+                        const DeleteGuard& guard = {}) {
   using rdws::database::DeletionScope;
   const auto& req = ctx.request;
   const std::string id = LambdaParamsHelper::getPathParam(req, "id");
@@ -43,7 +50,11 @@ namespace rdws::utils {
     return ResponseHelper::returnErrorDoc("Invalid query parameter: preview must be true or false",
                                           400);
   }
-  if (!*preview) {
+  if (guard) {
+    if (auto denied = guard(*preview)) {
+      return std::move(*denied);
+    }
+  } else if (!*preview) {
     if (auto denied = requireAdmin(req)) {
       return std::move(*denied);
     }

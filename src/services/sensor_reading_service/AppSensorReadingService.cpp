@@ -4,13 +4,17 @@
 //
 // SensorReadingService — capabilities: sensor_reading.list, sensor_reading.get
 // Append-only (read-only via REST — writes come from devices via PersistenceService).
+// A user reads the sensors of their farms, the farm found through sensor.ref
+// (docs/Plano_Acesso_Fazendas.md).
 //
 
 #include "../../shared/broker/ServiceClient.h"
 #include "../../shared/database/postgresql_database.h"
 #include "../../shared/repository/SensorReadingRepository.h"
 #include "../../shared/service/SensorReadingService.h"
+#include "../../shared/service/client/FarmServiceClient.h"
 #include "../../shared/service/client/SensorServiceClient.h"
+#include "../../shared/utils/farm_access.h"
 #include "../../shared/utils/json_helper.h"
 #include "../../shared/utils/lambda_params_helper.h"
 #include "../../shared/utils/capability_router.h"
@@ -78,13 +82,15 @@ private:
   std::mutex dbMutex_;
   SensorReadingRepository repo_;
   rdws::sensor::SensorServiceClient sensorValidator_;
+  // The caller's role on the sensor's farm
+  rdws::farm::FarmServiceClient farmAccess_;
   rdws::sensor_reading::SensorReadingService svc_;
 
 public:
   AppSensorReadingService(const std::string& serviceId, const std::string& machineName,
                           std::string broker)
       : gatewayAddress(std::move(broker)), repo_(db_), sensorValidator_(client),
-        svc_(repo_, sensorValidator_) {
+        farmAccess_(client), svc_(repo_, sensorValidator_) {
     identity.machineName = machineName;
     identity.serviceName = "sensor_reading_service";
     identity.serviceId = serviceId;
@@ -141,12 +147,32 @@ private:
     try {
       rdws::utils::Profiler profiler(identity.serviceId);
       auto t = profiler.scoped(cap);
+      // Both capabilities read the sensor of the path
+      if (auto denied = checkSensor(request)) {
+        return std::move(*denied);
+      }
       const rdws::utils::CapabilityContext ctx{request, profiler};
       return rdws::utils::dispatchCapability(cap, ctx, svc_, handlers);
     } catch (const std::exception& e) {
       logger::error("Request error", identity.serviceId + " " + e.what());
       return ResponseHelper::returnErrorDoc("Internal server error", 500);
     }
+  }
+
+  // The caller must see the farm of the path's sensor. A malformed id passes, for the handler's
+  // 400.
+  [[nodiscard]] std::optional<rapidjson::Document> checkSensor(const rapidjson::Document& req) {
+    const std::string sensorId = rdws::utils::LambdaParamsHelper::getPathParam(req, "id");
+    if (!isUuid(sensorId) || rdws::utils::unrestricted(req)) {
+      return std::nullopt;
+    }
+    const auto sensor = sensorValidator_.resolve(sensorId);
+    if (!sensor.found) {
+      return ResponseHelper::returnErrorDoc(
+          sensor.statusCode == 404 ? "Sensor not found" : sensor.errorMessage, sensor.statusCode);
+    }
+    return rdws::utils::checkFarm(req, farmAccess_, sensor.farmPublicId,
+                                  rdws::utils::FarmRole::Viewer);
   }
 
   // GET /sensors/{id}/readings?from=...&to=...&limit=...

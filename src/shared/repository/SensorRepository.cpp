@@ -3,6 +3,8 @@
 
 #include "SensorRepository.h"
 
+#include "../database/pg_array.h"
+
 namespace rdws::sensor {
 
 static constexpr auto kSelectCols =
@@ -22,6 +24,19 @@ Sensor SensorRepository::sensorFromRow(rdws::database::IResultSet& rs) {
   s.updatedAt = rs.isNull("updated_at") ? "" : rs.getString("updated_at");
   s.updatedBy = rs.isNull("updated_by") ? "" : rs.getString("updated_by");
   return s;
+}
+
+std::vector<Sensor> SensorRepository::findInDevices(const std::vector<std::string>& devicePublicIds) {
+  std::vector<Sensor> out;
+  if (devicePublicIds.empty()) {
+    return out;
+  }
+  auto rs = db_.execQuery(std::string(kSelectCols) + " WHERE device_public_id = ANY($1::uuid[]) ORDER BY id",
+                          {rdws::database::pgArray(devicePublicIds)});
+  while (rs->next()) {
+    out.push_back(sensorFromRow(*rs));
+  }
+  return out;
 }
 
 std::vector<Sensor> SensorRepository::findAll(const std::string& devicePublicId) {

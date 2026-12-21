@@ -25,6 +25,8 @@ public:
       : client_(client) {}
 
   [[nodiscard]] DeviceValidation resolve(const std::string& devicePublicId) override;
+  [[nodiscard]] rdws::types::ServiceResult<std::vector<std::string>>
+  inFarms(const std::vector<std::string>& farmPublicIds) override;
 
 private:
   const std::unique_ptr<servicegateway::ServiceClient>& client_;

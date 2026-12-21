@@ -3,10 +3,14 @@
 
 #pragma once
 
+#include "../service/client/IFarmAccess.h"
+#include "../types/service_result.h"
+
 #include <optional>
 #include <rapidjson/document.h>
 #include <string>
 #include <string_view>
+#include <vector>
 
 // Who may do what on a farm (docs/Plano_Acesso_Fazendas.md). An admin sees every farm; anyone
 // else has the role of their farm_members row, or none. A request without HTTP identity comes
@@ -29,8 +33,33 @@ struct Caller {
 
 [[nodiscard]] Caller callerOf(const rapidjson::Value& request);
 
+// Another service or an admin: no farm check applies, so there is nothing to look up
+[[nodiscard]] bool unrestricted(const rapidjson::Value& request);
+
 // The 403 when `have` is below `need`: "no access to this farm" for None, otherwise the role
 // that is missing
 [[nodiscard]] std::optional<rapidjson::Document> requireFarmRole(FarmRole have, FarmRole need);
+
+// The check of a request on a farm, for the services whose rows sit under one: nothing when the
+// caller may go on (another service, an admin, or a member with `need` or more), otherwise the
+// response to give: 403, or the failure of the lookup (404 for a farm nobody has, 502/503)
+[[nodiscard]] std::optional<rapidjson::Document> checkFarm(const rapidjson::Value& request,
+                                                           rdws::farm::IFarmAccess& access,
+                                                           const std::string& farmPublicId,
+                                                           FarmRole need);
+
+// The farms a list may show to the caller
+struct FarmScope {
+  bool all = false;               // another service or an admin: no filter
+  std::vector<std::string> farms; // otherwise their farms' public ids; none for an API key
+};
+
+// The `key` of an internal list request ({"farm_ids": [...]}): nothing unless it is an array of
+// UUIDs
+[[nodiscard]] std::optional<std::vector<std::string>> uuidList(const rapidjson::Value& request,
+                                                               const char* key);
+
+[[nodiscard]] rdws::types::ServiceResult<FarmScope> farmScopeOf(const rapidjson::Value& request,
+                                                                rdws::farm::IFarmAccess& access);
 
 } // namespace rdws::utils

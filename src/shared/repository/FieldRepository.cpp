@@ -3,6 +3,8 @@
 
 #include "FieldRepository.h"
 
+#include "../database/pg_array.h"
+
 #include "outline_sql.h"
 
 namespace rdws::field {
@@ -24,6 +26,19 @@ Field FieldRepository::fieldFromRow(rdws::database::IResultSet& rs) {
     .updatedAt = rs.isNull("updated_at") ? "" : rs.getString("updated_at"),
     .updatedBy = rs.isNull("updated_by") ? "" : rs.getString("updated_by")
   };
+}
+
+std::vector<Field> FieldRepository::findInFarms(const std::vector<std::string>& farmPublicIds) {
+  std::vector<Field> out;
+  if (farmPublicIds.empty()) {
+    return out;
+  }
+  auto rs = db_.execQuery(std::string(kSelectCols) + " WHERE farm_public_id = ANY($1::uuid[]) ORDER BY id",
+                          {rdws::database::pgArray(farmPublicIds)});
+  while (rs->next()) {
+    out.push_back(fieldFromRow(*rs));
+  }
+  return out;
 }
 
 std::vector<Field> FieldRepository::findAll(const std::string& farmPublicId) {

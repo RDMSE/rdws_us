@@ -448,7 +448,8 @@ de recursos (IDOR — Insecure Direct Object Reference).
 **Fase 13c — dono e acesso cruzado (403)**, em andamento (RDWS-189): plano em
 `docs/Plano_Acesso_Fazendas.md`, com as decisões A1–A12 aceitas em 2026-12-21. A entrega 1
 (RDWS-342) traz `farm_members` (V28), os membros por fazenda e a checagem nas rotas de fazenda.
-Talhões, devices, sensores e leituras ficam para a entrega 2.
+A entrega 2 (RDWS-344, `apiVersion` 6) leva a checagem a talhões, devices, sensores, leituras, config
+e diagnóstico, com as listas filtradas pelas fazendas do usuário.
 
 ---
 

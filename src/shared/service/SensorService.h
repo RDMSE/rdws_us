@@ -17,6 +17,8 @@ public:
   // lista vazia.
   [[nodiscard]] rdws::types::ServiceResult<std::vector<Sensor>>
   findAll(const std::string& devicePublicId = {});
+  // Under any of these parents (public ids), for a list filtered by farm access
+  [[nodiscard]] std::vector<Sensor> findInDevices(const std::vector<std::string>& devicePublicIds);
   // By the internal id, for internal capabilities (sensor.ref)
   [[nodiscard]] std::optional<Sensor> findById(const std::string& id);
   [[nodiscard]] std::optional<Sensor> findByPublicId(const std::string& publicId);

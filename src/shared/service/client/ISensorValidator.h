@@ -14,6 +14,7 @@ namespace rdws::sensor {
 struct SensorValidation {
   bool found = false;
   std::string id; // internal, set when found
+  std::string farmPublicId; // the farm it sits under, set when found (for the access checks)
   int statusCode = 404;
   std::string errorMessage;
 };

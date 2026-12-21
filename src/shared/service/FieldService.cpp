@@ -29,6 +29,10 @@ ServiceResult<std::vector<Field>> FieldService::findAll(const std::string& farmP
   return ServiceResult<std::vector<Field>>::success(repo_.findAll(farmPublicId));
 }
 
+std::vector<Field> FieldService::findInFarms(const std::vector<std::string>& farmPublicIds) {
+  return repo_.findInFarms(farmPublicIds);
+}
+
 std::optional<Field> FieldService::findById(const std::string& id) {
   return repo_.findById(id);
 }

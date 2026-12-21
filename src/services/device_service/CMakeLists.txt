@@ -1,4 +1,5 @@
 add_executable(device_service AppDeviceService.cpp
+    ${CMAKE_SOURCE_DIR}/src/shared/service/client/FarmServiceClient.cpp
     ${CMAKE_SOURCE_DIR}/src/shared/service/client/FieldServiceClient.cpp
     ${CMAKE_SOURCE_DIR}/src/shared/repository/DeviceRepository.cpp
     ${CMAKE_SOURCE_DIR}/src/shared/repository/DeviceTelemetryRepository.cpp
@@ -13,6 +14,7 @@ target_link_libraries(device_service PRIVATE
     rdws_shared_config
     rdws_shared_crypto
     rdws_shared_geo
+    rdws_shared_utils
 )
 
 target_include_directories(device_service PRIVATE
