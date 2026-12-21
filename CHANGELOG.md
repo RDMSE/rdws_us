@@ -9,6 +9,7 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
 
 | `rdws_us` | API (`apiVersion`) | Schema (Flyway) | `rdws_web` | Estação (`rdws_weather_node`) |
 |---|---|---|---|---|
+| v0.7.0 | 6 | V28 | `main` de 2026-12-21 (ainda sem versões) | SenML JSON, CoAP Content-Format 110 (`Plano_Telemetria.md`); OTA com MCUboot e `ota` declarado (`Plano_OTA.md`) |
 | v0.6.0 | 5 | V27 | `main` de 2026-12-18 (ainda sem versões) | SenML JSON, CoAP Content-Format 110 (`Plano_Telemetria.md`); OTA com MCUboot e `ota` declarado (`Plano_OTA.md`) |
 | v0.5.0 | 3 | V24 | — (não iniciado) | SenML JSON, CoAP Content-Format 110 (`Plano_Telemetria.md`); OTA com MCUboot e `ota` declarado (`Plano_OTA.md`) |
 | v0.4.2 | 2 | V22 | — (não iniciado) | SenML JSON, CoAP Content-Format 110 (`Plano_Telemetria.md`) |
@@ -17,6 +18,41 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
 | v0.3.0 | 2 | V22 | — (não iniciado) | SenML JSON, CoAP Content-Format 110 (`Plano_Telemetria.md`) |
 | v0.2.0 | 2 | V22 | — (não iniciado) | SenML JSON, CoAP Content-Format 110 (`Plano_Telemetria.md`) |
 | v0.1.0 | 1 | V16 | — (não iniciado) | SenML JSON, CoAP Content-Format 110 (`Plano_Telemetria.md`) |
+
+## [v0.7.0] — 2026-12-21
+
+Acesso por fazenda (Fase 13c, entregas 1 e 2 do `docs/Plano_Acesso_Fazendas.md`): membros com papel em
+cada fazenda e a checagem em tudo o que fica abaixo dela, `apiVersion` 6. Schema até V28.
+
+**Ao atualizar:**
+- A V28 roda no deploy e dá a cada usuário que não é admin uma linha em cada fazenda que já existe, com
+  o papel que ele tinha: no deploy ninguém perde acesso.
+- Daí em diante, quem não é admin vê só as fazendas de que é membro, e o mesmo vale para talhões,
+  devices, sensores, leituras, config e diagnóstico. Fora delas, `403`, e as listas vêm sem elas. Uma
+  fazenda nova não tem membros até o admin adicioná-los (`PUT /farms/{id}/members/{username}`).
+- `users.role` passa a dizer só se o usuário é admin. Em cada fazenda, vale o papel da linha dela.
+- O `operator` da fazenda passa a apagar de verdade (`?preview=false`) talhões, devices e sensores, o
+  que antes só o admin fazia. Apagar a fazenda continua só com o admin.
+- Uma API key não é membro de nada: `403` e listas vazias em tudo o que fica abaixo de uma fazenda. QA e
+  produção usam JWT.
+- Até a entrega 3 do plano, no `rdws_enviro`, as rotas do enviro (eventos, alarmes, regras) continuam
+  respondendo para todas as fazendas.
+
+### Adicionado
+- Membros por fazenda (`farm_members`, migration V28), com papel `operator` ou `viewer`:
+  `GET /farms/{id}/members`, `PUT` e `DELETE /farms/{id}/members/{username}`, só para o admin.
+  `GET /users` (admin) lista nome, papel e se está ativo, sem email nem id. `GET /farms` e
+  `GET /farms/{id}` trazem `access`, o papel de quem pediu naquela fazenda ([RDWS-342]).
+- Um teste percorre o `routes.json` e falha se uma rota não estiver classificada como pública, só
+  admin ou de fazenda, para nenhuma rota nova entrar sem a checagem ([RDWS-344]).
+
+### Alterado
+- **`apiVersion` 6.** Cada usuário que não é admin vê e muda só o que está nas suas fazendas: fazendas,
+  talhões, devices, sensores, leituras, config e diagnóstico do device. O `viewer` lê; o `operator`
+  também edita a fazenda e cria, edita e apaga talhões, devices e sensores dela, e muda a config dos
+  devices. Criar e apagar fazendas, os membros, as credenciais dos devices e o firmware continuam só com
+  o admin ([RDWS-342], [RDWS-344]).
+- A prévia do delete (sem `?preview=false`) passa a exigir acesso à fazenda ([RDWS-342], [RDWS-344]).
 
 ## [v0.6.0] — 2026-12-18
 
@@ -495,6 +531,8 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-302]: https://github.com/RDMSE/rdws_us/issues/302
 [RDWS-303]: https://github.com/RDMSE/rdws_us/issues/303
 [RDWS-304]: https://github.com/RDMSE/rdws_us/issues/304
+[RDWS-342]: https://github.com/RDMSE/rdws_us/issues/342
+[RDWS-344]: https://github.com/RDMSE/rdws_us/issues/344
 [RDWS-308]: https://github.com/RDMSE/rdws_us/issues/308
 [RDWS-310]: https://github.com/RDMSE/rdws_us/issues/310
 [RDWS-311]: https://github.com/RDMSE/rdws_us/issues/311
