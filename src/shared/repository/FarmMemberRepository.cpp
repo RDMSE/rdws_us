@@ -59,7 +59,7 @@ std::optional<FarmMember> FarmMemberRepository::set(const std::string& farmPubli
                                                      const std::string& updatedBy) {
   auto rs = db_.execQuery(
       "INSERT INTO farm_members (farm_id, user_id, role, updated_by) "
-      "SELECT id, $2::bigint, $3::user_role, $4 FROM farms WHERE public_id = $1::uuid "
+      "SELECT id, $2::bigint, $3::farm_role, $4 FROM farms WHERE public_id = $1::uuid "
       "ON CONFLICT (farm_id, user_id) DO UPDATE "
       "SET role = EXCLUDED.role, updated_by = EXCLUDED.updated_by, updated_at = now() "
       "RETURNING user_id, role, updated_at, updated_by",

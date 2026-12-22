@@ -16,6 +16,9 @@ FarmRole farmRoleFromString(std::string_view role) {
   if (role == "operator") {
     return FarmRole::Operator;
   }
+  if (role == "owner") {
+    return FarmRole::Owner;
+  }
   if (role == "admin") {
     return FarmRole::Admin;
   }
@@ -28,6 +31,8 @@ std::string_view toString(FarmRole role) {
     return "viewer";
   case FarmRole::Operator:
     return "operator";
+  case FarmRole::Owner:
+    return "owner";
   case FarmRole::Admin:
     return "admin";
   case FarmRole::None:
@@ -62,10 +67,14 @@ std::optional<rapidjson::Document> requireFarmRole(FarmRole have, FarmRole need)
   if (have == FarmRole::None) {
     return ResponseHelper::returnErrorDoc("Forbidden: no access to this farm", 403);
   }
-  return ResponseHelper::returnErrorDoc(need == FarmRole::Admin
-                                            ? "Forbidden: admin role required"
-                                            : "Forbidden: admin or operator role required",
-                                        403);
+  switch (need) {
+  case FarmRole::Admin:
+    return ResponseHelper::returnErrorDoc("Forbidden: admin role required", 403);
+  case FarmRole::Owner:
+    return ResponseHelper::returnErrorDoc("Forbidden: admin or farm owner role required", 403);
+  default:
+    return ResponseHelper::returnErrorDoc("Forbidden: admin or operator role required", 403);
+  }
 }
 
 std::optional<rapidjson::Document> checkFarm(const rapidjson::Value& request,

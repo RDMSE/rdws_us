@@ -82,10 +82,12 @@ rapidjson::Document user(const char* sub, const char* role) {
 TEST(FarmAccess, RolesFromText) {
   EXPECT_EQ(farmRoleFromString("viewer"), FarmRole::Viewer);
   EXPECT_EQ(farmRoleFromString("operator"), FarmRole::Operator);
+  EXPECT_EQ(farmRoleFromString("owner"), FarmRole::Owner);
   EXPECT_EQ(farmRoleFromString("admin"), FarmRole::Admin);
   EXPECT_EQ(farmRoleFromString(""), FarmRole::None);
   EXPECT_EQ(farmRoleFromString("Admin"), FarmRole::None);
   EXPECT_EQ(rdws::utils::toString(FarmRole::Operator), "operator");
+  EXPECT_EQ(rdws::utils::toString(FarmRole::Owner), "owner");
   EXPECT_EQ(rdws::utils::toString(FarmRole::None), "");
 }
 
@@ -136,6 +138,14 @@ TEST(FarmAccess, RoleChecks) {
 
   const auto operatorOnly = requireFarmRole(FarmRole::Operator, FarmRole::Admin);
   EXPECT_EQ(errorOf(operatorOnly), "Forbidden: admin role required");
+
+  // An owner passes what an operator passes, and not what only an admin does
+  EXPECT_FALSE(requireFarmRole(FarmRole::Owner, FarmRole::Operator));
+  EXPECT_FALSE(requireFarmRole(FarmRole::Owner, FarmRole::Owner));
+  EXPECT_EQ(errorOf(requireFarmRole(FarmRole::Owner, FarmRole::Admin)),
+            "Forbidden: admin role required");
+  EXPECT_EQ(errorOf(requireFarmRole(FarmRole::Operator, FarmRole::Owner)),
+            "Forbidden: admin or farm owner role required");
 }
 
 TEST(FarmCheck, AnotherServiceAndAdminAreNotAsked) {

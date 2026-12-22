@@ -49,7 +49,7 @@ CoAP/DTLS pro `ingestion_service`, útil pra testar o pipeline sem hardware real
 
 - **`ServiceGateway`** — núcleo do broker: registro/roteamento de serviços, ciclo de vida de requests (`queued → in_flight → completed/failed/timed_out`), métricas, health.
 - **`HttpGateway`** — servidor HTTP (cpp-httplib) que expõe os endpoints REST e converte requisições em `LambdaEvent`.
-- **`Auth/AuthMiddleware`** — autenticação por API key ou JWT (HS256), injeta identidade no `LambdaContext`. Com JWT, o `admin` vê tudo e os outros usuários só as fazendas de que são membros (`farm_members`, com papel `operator` ou `viewer` em cada uma; `docs/Plano_Acesso_Fazendas.md`). Uma API key não é membro de nada: não vê fazendas, talhões, devices nem sensores.
+- **`Auth/AuthMiddleware`** — autenticação por API key ou JWT (HS256), injeta identidade no `LambdaContext`. Com JWT, o `admin` vê tudo e os outros usuários só as fazendas de que são membros (`farm_members`, com papel `owner`, `operator` ou `viewer` em cada uma; o `owner` também gerencia os membros da fazenda; `docs/Plano_Acesso_Fazendas.md`). Uma API key não é membro de nada: não vê fazendas, talhões, devices nem sensores.
 - **`Services/EventRouter`** — roteamento dinâmico de capability por `método + path`, com condições, fallback e CRUD de regras via HTTP (`/routes`).
 - **`Services/EventBus`** — pub/sub interno assíncrono (worker em background), usado para eventos internos (ex: `request.completed`, `metrics.snapshot`).
 - **`Config/GatewayConfig`** — configuração por capability (timeout, estratégia de load balancing, limites), com persistência.
@@ -322,7 +322,7 @@ nenhum arquivo do repositório guarda o número.
   compilação, para o CI de um merge reaproveitar a compilação do PR (a versão muda a cada
   commit). Fora do Docker, a versão é calculada quando o CMake configura: depois de um commit ou
   de uma tag nova, rode o `cmake` de novo.
-- **Versão da API**, à parte: `rdws::kApiVersion` (hoje `6`: cada usuário vê só as fazendas de que
+- **Versão da API**, à parte: `rdws::kApiVersion` (hoje `7`: o papel `owner` da fazenda, desde a RDWS-349; `6`: cada usuário vê só as fazendas de que
   é membro, desde a RDWS-344; `5`: a área do campo é `area_ha`, desde a RDWS-332; `4`: a config do device usa o UUID do sensor, desde a RDWS-322; `3`: deletes só com
   `?preview=false`, desde a RDWS-251; `2`: ids públicos em UUID, desde a Fase 13a). Só sobe quando o
   contrato da API quebra, então clientes como o `rdws_web` dependem dela, e não de cada versão da

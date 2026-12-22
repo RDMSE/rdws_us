@@ -4,7 +4,8 @@ Plano de 2026-12-21 para a RDWS-189. Hoje qualquer usuário autenticado lê e al
 papel (`admin`, `operator`, `viewer`) vale para tudo. Este plano liga cada usuário às fazendas dele, com um
 papel em cada uma, como a seção "Usuários e fazendas" do `rdws_web/doc/Plano_Web.md` já previa.
 
-**Concluído em 2026-12-22.** As quatro entregas estão no QA, e a RDWS-189 foi fechada.
+**Concluído em 2026-12-22.** As quatro entregas estão no QA, e a RDWS-189 foi fechada. O papel de dono
+da fazenda, que A2 deixou para depois, tem seção própria no fim ("Dono da fazenda").
 
 ## Situação hoje
 
@@ -56,7 +57,7 @@ usuário não vê a fazenda.
 | # | Pergunta | Decisão |
 |---|---|---|
 | A1 | O que `users.role` passa a significar? | Só se o usuário é `admin` (global). Para os outros, vale o papel de cada fazenda, e o `role` do usuário fica como padrão sugerido ao adicioná-lo a uma fazenda |
-| A2 | Quem adiciona e tira membros? | Só o `admin`, por enquanto. Um papel de dono da fazenda que gerencia os próprios membros fica para quando houver cliente |
+| A2 | Quem adiciona e tira membros? | Só o `admin`, por enquanto. Um papel de dono da fazenda que gerencia os próprios membros fica para quando houver cliente. Planejado em 2026-12-22, na seção "Dono da fazenda" |
 | A3 | Quem cria e apaga fazendas? | Só o `admin`, porque criar uma fazenda é cadastrar um cliente. Editar a fazenda, e criar, editar e apagar talhões, devices e sensores dela, é do `operator` daquela fazenda |
 | A4 | Fora da fazenda, 403 ou 404? | 403, como diz a issue e como os outros erros de papel. O UUID já impede a enumeração, e o console consegue explicar "sem acesso" em vez de "não existe" |
 | A5 | O papel por fazenda vai no JWT? | Não. O token fica como está e a consulta é feita a cada pedido, assim tirar alguém de uma fazenda vale na hora, e não em até 24 h |
@@ -96,8 +97,7 @@ A entrega 4 é a RDWS-WEB-53. Os botões do console seguem o `access` da fazenda
 a seção "Membros" para o `admin`, e uma página sem acesso mostra "Sem acesso".
 
 Cada entrega vai ao QA antes da seguinte. A 1 não muda nada para quem já existe (A7). A 2 é a que fecha o
-acesso cruzado. Tempo de trabalho do Claude, aproximado: ~40 min na 1, ~60 min na 2, ~20 min na 3 e
-~30 min na 4, ~2 h 30 min ao todo. Não inclui revisão, commit, merge e validação em QA.
+acesso cruzado.
 
 ## Testes
 
@@ -113,3 +113,49 @@ acesso cruzado. Tempo de trabalho do Claude, aproximado: ~40 min na 1, ~60 min n
   `routes.json` e falha se alguma rota de domínio de fazenda não tiver caso de 403.
 - O `admin` sem linha em `farm_members` precisa continuar vendo tudo. Um teste cobre isso.
 - O simulador e as chamadas internas não têm identidade HTTP e continuam passando.
+
+## Dono da fazenda (A2)
+
+Plano de 2026-12-22, decisões B1–B6 aceitas no mesmo dia. Hoje só o `admin` lista, adiciona, troca e
+remove membros (`requireAdmin` em `farm_member.list`, `.set` e `.delete`), e o `GET /users`, que dá os
+nomes para escolher, também é só dele. Com um cliente de verdade, quem cuida da equipe de uma fazenda é
+o dono dela, sem depender do `admin` para cada pessoa.
+
+### Modelo
+
+Um papel novo por fazenda, o `owner`, acima do `operator`. O dono faz tudo o que o `operator` faz e,
+além disso, gerencia os membros da fazenda dele. A ordem passa a ser `viewer` < `operator` < `owner` <
+`admin`, e uma checagem que pede `operator` aceita o dono. Criar e apagar a fazenda continua só com o
+`admin` (A3), assim como credenciais e firmware (A10).
+
+### Decisões (aceitas em 2026-12-22)
+
+| # | Pergunta | Decisão |
+|---|---|---|
+| B1 | Como guardar o papel? | Um tipo novo, `farm_role` (`owner`, `operator`, `viewer`), só para `farm_members.role`, numa V29. Pôr `owner` no `user_role` o tornaria válido também em `users.role`, onde não significa nada |
+| B2 | Quem nomeia donos? | Só o `admin`. O dono adiciona, troca e remove `operator` e `viewer`, mas não mexe em linha de `owner`, nem na própria. Um dono não tira o outro nem se tranca fora |
+| B3 | Como o dono escolhe quem adicionar? | Digita o nome de usuário exato. O `GET /users` continua só do `admin`, porque mostraria ao dono os usuários de todos os clientes. O 404 para um nome que não existe revela se o nome existe, o que é aceitável. Criar usuário continua com o `admin` (`scripts/rdws_user.sh`) |
+| B4 | O que muda no deploy? | Nada. A V29 não cria dono nenhum; o `admin` nomeia depois |
+| B5 | Versão da API | `apiVersion` 7, porque `access` e o papel dos membros podem vir como `owner`. Release v0.8.0 |
+| B6 | E o `rdws_enviro`? | Ele lê o papel com o `farmRoleFromString` do `rdws_us`, e na v0.7.0 `owner` é "sem acesso". O enviro vai para a v0.8.0 antes do primeiro dono no QA: release, enviro, e só então nomear donos |
+
+### Entregas
+
+| # | Entrega | Onde | O que entra |
+|---|---|---|---|
+| 1 | Papel `owner` | `rdws_us` | V29 `farm_role`, `FarmRole::Owner`, `farm_member.*` abertos ao dono da fazenda com a regra de B2, `access: owner` em `farm.get` e `farm.list`, `apiVersion` 7 e release v0.8.0 |
+| 2 | Enviro | `rdws_enviro` | `GIT_TAG` v0.8.0 e um teste de que o dono escreve regras e reconhece alarmes |
+| 3 | Console | `rdws_web` | Seção "Membros" para `admin` e dono; para o dono, o usuário é um campo de texto em vez da lista; a opção "Dono" no papel só para o `admin`; selo "Dono" na página da fazenda |
+
+A entrega 1 é a RDWS-349. As regras de B2 ficaram no `FarmMemberService`, que responde 404 para uma
+fazenda que não existe e 403 para quem está abaixo de `owner` antes de procurar o usuário, então quem não
+gerencia a fazenda não descobre nomes por ela. A V29 apaga o CHECK da V28 pelo nome
+(`farm_members_role_check`) e converte as linhas pelo texto.
+
+### Testes
+
+- Unitários no `farm_service`: o dono lista, adiciona, troca e remove `operator` e `viewer` na fazenda
+  dele; recebe 403 ao nomear ou mexer num `owner`, ao mexer na própria linha e em outra fazenda; o
+  `operator` e o `viewer` continuam sem acesso aos membros.
+- `FarmRole`: `owner` passa nas checagens de `operator` e não nas de `admin`.
+- No QA, com um usuário de teste nomeado dono de uma fazenda só depois que o enviro estiver na v0.8.0.

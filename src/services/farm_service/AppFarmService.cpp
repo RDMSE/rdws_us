@@ -8,8 +8,8 @@
 // leaves the backend, except to other services through farm.ref.
 //
 // Who sees a farm (docs/Plano_Acesso_Fazendas.md): admin sees all, anyone else the farms they
-// are a member of. Creating and deleting a farm, and changing its members, is for admin;
-// updating it needs operator on that farm.
+// are a member of. Creating and deleting a farm is for admin; updating it needs operator on that
+// farm, and its members are managed by an admin or its owner (FarmMemberService).
 //
 
 #include "../../shared/broker/ServiceClient.h"
@@ -407,7 +407,7 @@ private:
     });
   }
 
-  // Internal: the user's role on the farm ("operator", "viewer", or null when they aren't a
+  // Internal: the user's role on the farm ("owner", "operator", "viewer", or null when they aren't a
   // member), with both ids of the farm. The caller decides about admin from the token, so this
   // only reads farm_members. 404 for an unknown farm.
   rapidjson::Document handleAccess(const rdws::utils::CapabilityContext& ctx,
@@ -481,16 +481,13 @@ private:
 
   rapidjson::Document handleMemberList(const rdws::utils::CapabilityContext& ctx) {
     const auto& req = ctx.request;
-    if (auto denied = rdws::utils::requireAdmin(req)) {
-      return std::move(*denied);
-    }
     const std::string id = rdws::utils::LambdaParamsHelper::getPathParam(req, "id");
     if (const auto problem = checkFarmId(id); !problem.empty()) {
       return ResponseHelper::returnErrorDoc(problem, 400);
     }
     const auto result = [&] {
       auto t = ctx.profiler.scoped("db.query");
-      return members_.list(id);
+      return members_.list(id, rdws::utils::callerOf(req));
     }();
     if (!result.isSuccess()) {
       return ResponseHelper::returnErrorDoc(result.getErrorMessage(), result.getStatusCode());
@@ -507,9 +504,6 @@ private:
   // Adds the user to the farm or changes their role: {role}
   rapidjson::Document handleMemberSet(const rdws::utils::CapabilityContext& ctx) {
     const auto& req = ctx.request;
-    if (auto denied = rdws::utils::requireAdmin(req)) {
-      return std::move(*denied);
-    }
     const std::string id = rdws::utils::LambdaParamsHelper::getPathParam(req, "id");
     const std::string username = rdws::utils::LambdaParamsHelper::getPathParam(req, "username");
     if (const auto problem = checkMemberPath(id, username); !problem.empty()) {
@@ -521,7 +515,8 @@ private:
     }
     const auto result = [&] {
       auto t = ctx.profiler.scoped("db.query");
-      return members_.set(id, username, role, json::getActorSubjectOrDefault(req));
+      return members_.set(id, username, role, rdws::utils::callerOf(req),
+                          json::getActorSubjectOrDefault(req));
     }();
     if (!result.isSuccess()) {
       return ResponseHelper::returnErrorDoc(result.getErrorMessage(), result.getStatusCode());
@@ -532,16 +527,13 @@ private:
 
   rapidjson::Document handleMemberDelete(const rdws::utils::CapabilityContext& ctx) {
     const auto& req = ctx.request;
-    if (auto denied = rdws::utils::requireAdmin(req)) {
-      return std::move(*denied);
-    }
     const std::string id = rdws::utils::LambdaParamsHelper::getPathParam(req, "id");
     const std::string username = rdws::utils::LambdaParamsHelper::getPathParam(req, "username");
     if (const auto problem = checkMemberPath(id, username); !problem.empty()) {
       return ResponseHelper::returnErrorDoc(problem, 400);
     }
     auto t = ctx.profiler.scoped("db.query");
-    const auto result = members_.remove(id, username);
+    const auto result = members_.remove(id, username, rdws::utils::callerOf(req));
     return result.isSuccess()
                ? ResponseHelper::returnSuccessDoc()
                : ResponseHelper::returnErrorDoc(result.getErrorMessage(), result.getStatusCode());

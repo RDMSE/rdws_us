@@ -23,7 +23,7 @@ struct Farm {
   std::string createdAt;
   std::string updatedAt;
   std::string updatedBy;
-  // The caller's role on it ("admin", "operator" or "viewer"): set by findForMember and by the
+  // The caller's role on it ("admin", "owner", "operator" or "viewer"): set by findForMember and by the
   // farm service, empty for a caller without HTTP identity
   std::string access;
 };

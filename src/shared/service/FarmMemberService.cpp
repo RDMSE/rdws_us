@@ -54,10 +54,45 @@ ServiceResult<UserRef> FarmMemberService::findUser(const std::string& username) 
   return Result::success(found.getData().front());
 }
 
-ServiceResult<std::vector<MemberView>> FarmMemberService::list(const std::string& farmPublicId) {
-  using Result = ServiceResult<std::vector<MemberView>>;
+std::optional<OperationResult> FarmMemberService::refuseManager(const std::string& farmPublicId,
+                                                               const Caller& caller) {
   if (!farms_.findByPublicId(farmPublicId)) {
-    return Result::error("Farm not found", 404);
+    return OperationResult::error("Farm not found", 404);
+  }
+  const FarmRole role = access(farmPublicId, caller);
+  if (role >= FarmRole::Owner) {
+    return std::nullopt;
+  }
+  return OperationResult::error(role == FarmRole::None
+                                    ? "Forbidden: no access to this farm"
+                                    : "Forbidden: admin or farm owner role required",
+                                403);
+}
+
+std::optional<OperationResult> FarmMemberService::refuseForOwner(const std::string& farmPublicId,
+                                                                const Caller& caller,
+                                                                const UserRef& user,
+                                                                const std::string& role) {
+  if (access(farmPublicId, caller) == FarmRole::Admin) {
+    return std::nullopt;
+  }
+  if (role == "owner") {
+    return OperationResult::error("Forbidden: only an admin names a farm owner", 403);
+  }
+  if (user.id == caller.userId) {
+    return OperationResult::error("Forbidden: an owner can't change their own membership", 403);
+  }
+  if (members_.roleOf(farmPublicId, user.id) == std::optional<std::string>("owner")) {
+    return OperationResult::error("Forbidden: only an admin changes a farm owner", 403);
+  }
+  return std::nullopt;
+}
+
+ServiceResult<std::vector<MemberView>> FarmMemberService::list(const std::string& farmPublicId,
+                                                               const Caller& caller) {
+  using Result = ServiceResult<std::vector<MemberView>>;
+  if (auto refused = refuseManager(farmPublicId, caller)) {
+    return Result::error(refused->getErrorMessage(), refused->getStatusCode());
   }
   const auto members = members_.members(farmPublicId);
   std::vector<std::string> ids;
@@ -94,13 +129,14 @@ ServiceResult<std::vector<MemberView>> FarmMemberService::list(const std::string
 ServiceResult<MemberView> FarmMemberService::set(const std::string& farmPublicId,
                                                  const std::string& username,
                                                  const std::string& role,
+                                                 const Caller& caller,
                                                  const std::string& updatedBy) {
   using Result = ServiceResult<MemberView>;
-  if (role != "operator" && role != "viewer") {
-    return Result::error("Invalid field: role must be operator or viewer", 400);
+  if (role != "owner" && role != "operator" && role != "viewer") {
+    return Result::error("Invalid field: role must be owner, operator or viewer", 400);
   }
-  if (!farms_.findByPublicId(farmPublicId)) {
-    return Result::error("Farm not found", 404);
+  if (auto refused = refuseManager(farmPublicId, caller)) {
+    return Result::error(refused->getErrorMessage(), refused->getStatusCode());
   }
   const auto user = findUser(username);
   if (!user.isSuccess()) {
@@ -108,6 +144,9 @@ ServiceResult<MemberView> FarmMemberService::set(const std::string& farmPublicId
   }
   if (user.getData().role == "admin") {
     return Result::error("Invalid field: username is an admin, who already sees every farm", 400);
+  }
+  if (auto refused = refuseForOwner(farmPublicId, caller, user.getData(), role)) {
+    return Result::error(refused->getErrorMessage(), refused->getStatusCode());
   }
   const auto member = members_.set(farmPublicId, user.getData().id, role, updatedBy);
   if (!member) {
@@ -121,13 +160,16 @@ ServiceResult<MemberView> FarmMemberService::set(const std::string& farmPublicId
 }
 
 OperationResult FarmMemberService::remove(const std::string& farmPublicId,
-                                          const std::string& username) {
-  if (!farms_.findByPublicId(farmPublicId)) {
-    return OperationResult::error("Farm not found", 404);
+                                          const std::string& username, const Caller& caller) {
+  if (auto refused = refuseManager(farmPublicId, caller)) {
+    return std::move(*refused);
   }
   const auto user = findUser(username);
   if (!user.isSuccess()) {
     return OperationResult::error(user.getErrorMessage(), user.getStatusCode());
+  }
+  if (auto refused = refuseForOwner(farmPublicId, caller, user.getData(), "")) {
+    return std::move(*refused);
   }
   if (!members_.remove(farmPublicId, user.getData().id)) {
     return OperationResult::error("Member not found", 404);
