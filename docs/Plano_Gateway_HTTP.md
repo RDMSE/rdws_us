@@ -445,11 +445,12 @@ de recursos (IDOR — Insecure Direct Object Reference).
   internos, `onboard[].sensor_id` da config entregue à estação; na API, o `sensor_id` da config é
   o UUID desde a RDWS-322). O `psk_identity` continua separado do `public_id` (`Plano_DeviceCredentials.md`).
 
-**Fase 13c — dono e acesso cruzado (403)**, em andamento (RDWS-189): plano em
+**Fase 13c — dono e acesso cruzado (403)**, concluída em 2026-12-22 (RDWS-189): plano em
 `docs/Plano_Acesso_Fazendas.md`, com as decisões A1–A12 aceitas em 2026-12-21. A entrega 1
 (RDWS-342) traz `farm_members` (V28), os membros por fazenda e a checagem nas rotas de fazenda.
 A entrega 2 (RDWS-344, `apiVersion` 6) leva a checagem a talhões, devices, sensores, leituras, config
-e diagnóstico, com as listas filtradas pelas fazendas do usuário.
+e diagnóstico, com as listas filtradas pelas fazendas do usuário. As entregas 3 (o `rdws_enviro`,
+ENV-88) e 4 (o console, RDWS-WEB-53 e 55) completaram a fase fora deste repositório.
 
 ---
 

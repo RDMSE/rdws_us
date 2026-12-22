@@ -4,6 +4,8 @@ Plano de 2026-12-21 para a RDWS-189. Hoje qualquer usuário autenticado lê e al
 papel (`admin`, `operator`, `viewer`) vale para tudo. Este plano liga cada usuário às fazendas dele, com um
 papel em cada uma, como a seção "Usuários e fazendas" do `rdws_web/doc/Plano_Web.md` já previa.
 
+**Concluído em 2026-12-22.** As quatro entregas estão no QA, e a RDWS-189 foi fechada.
+
 ## Situação hoje
 
 - `users.role` é global e vai no JWT (`sub` com o id numérico, `username`, `role`), com validade de 24 h.
@@ -83,6 +85,15 @@ não existe na API e não precisou de checagem. O helper ficou como `checkFarm` 
 `src/shared/utils/farm_access.h`, e o delete de talhão, device e sensor passou para o `operator` da
 fazenda. No e2e, uma leitura de sensor pedida por um membro levou ~7 ms, contra ~4 ms do `admin`
 (sem a consulta): o cache de A6 não é preciso por ora.
+
+A entrega 3 é a ENV-88 no `rdws_enviro`, com a RDWS-WEB-55 na página de alarmes do console. O enviro lê
+`public.farm_members` direto, com um `GRANT SELECT` que o dono do banco aplica (`db/setup/qa_grants.sql`), e
+reusa `callerOf` e `requireFarmRole` deste repositório, então os 403 dizem o mesmo. Regras e alarmes, que
+vêm pelo id numérico, chegam à fazenda pela regra. O deploy do enviro falha, dizendo a tabela, se o grant
+faltar.
+
+A entrega 4 é a RDWS-WEB-53. Os botões do console seguem o `access` da fazenda, a página da fazenda ganhou
+a seção "Membros" para o `admin`, e uma página sem acesso mostra "Sem acesso".
 
 Cada entrega vai ao QA antes da seguinte. A 1 não muda nada para quem já existe (A7). A 2 é a que fecha o
 acesso cruzado. Tempo de trabalho do Claude, aproximado: ~40 min na 1, ~60 min na 2, ~20 min na 3 e

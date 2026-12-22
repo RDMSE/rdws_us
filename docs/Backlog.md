@@ -39,9 +39,8 @@ Origem: `docs/Plano_Gateway_HTTP.md`.
 
 | Prio | Item | Observação |
 |---|---|---|
-| P3 | Fase 13c: dono das farms e acesso cruzado (`403`) | RDWS-189, em andamento: `docs/Plano_Acesso_Fazendas.md`, entrega 1 na RDWS-342, entrega 2 na RDWS-344 |
 | P3 | Posição (`reportLocation`) fora do thread CoAP | Hoje é um `invoke` síncrono de até 5 s por pack com `lat`/`lon`, no único thread do ingestion: a mesma classe de risco da regressão do RDWS-157. Mover para mensagem na fila com o writer gravando em `devices.location`, como o `config_span`. Só importa quando uma estação mandar posição |
-| P3 | API de usuários (`auth.user.*`: criar, trocar senha, papéis) | Hoje só `scripts/rdws_user.sh` (RDWS-187). Vem com o `rdws_web`, quando houver tela de usuários |
+| P3 | API de usuários (`auth.user.*`: criar, trocar senha, papéis) | Hoje só `scripts/rdws_user.sh` (RDWS-187) e, para o console escolher membros, `GET /users` (`admin`, RDWS-342). O resto vem com o `rdws_web`, quando houver tela de usuários |
 | P3 | Wrappers semânticos no `ResponseHelper` | Tirar códigos HTTP soltos dos handlers |
 | P3 | Utilitário de relógio (`src/shared/utils/clock.h`: `epochMs()`, `epochSeconds()`, `monotonicMs()`) | Uns 16 lugares convertem "agora" num inteiro com `duration_cast<…>(…::now().time_since_epoch()).count()`, misturando duas famílias: relógio de parede (`system_clock`: `exp`/`iat` do JWT no `AuthMiddleware` e no `auth_service`, `lambda_event`, `ServiceGateway`, logger) e monotônico (`steady_clock`: `timestamp` do PING, `ServiceGateway`, `EventBus`). O nome do utilitário diz qual relógio, que é a confusão perigosa (compila e dá lixo). Onde o valor não sai do processo, guardar o `time_point` em vez de um inteiro, como o `lastHeard_` do `ServiceClient` (RDWS-212) |
 | P3 | Metadados livres do device (`devices.metadata JSONB`) | Fabricante, série, modelo |
