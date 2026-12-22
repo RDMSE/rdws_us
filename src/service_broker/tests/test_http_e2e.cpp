@@ -189,7 +189,7 @@ TEST_F(HttpE2ETest, ObservabilityEndpoints_ReturnOk) {
   const auto version = json::getString(status, "version");
   ASSERT_TRUE(version.has_value());
   EXPECT_EQ(version->rfind('v', 0), 0u) << *version;
-  EXPECT_EQ(json::getInt(status, "apiVersion"), 6); // access by farm
+  EXPECT_EQ(json::getInt(status, "apiVersion"), 7); // the farm owner role
 }
 
 // ── Scenario 2: Invoke with no backend service → 503 ─────────────────────────

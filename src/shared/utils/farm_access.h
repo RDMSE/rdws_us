@@ -17,10 +17,11 @@
 // from another service and passes, as with requireAdmin.
 namespace rdws::utils {
 
-// Ordered: a check for one role accepts the ones after it
-enum class FarmRole { None, Viewer, Operator, Admin };
+// Ordered: a check for one role accepts the ones after it. An owner is an operator who also
+// manages the farm's members.
+enum class FarmRole { None, Viewer, Operator, Owner, Admin };
 
-// "viewer", "operator", "admin"; anything else is None
+// "viewer", "operator", "owner", "admin"; anything else is None
 [[nodiscard]] FarmRole farmRoleFromString(std::string_view role);
 // "" for None
 [[nodiscard]] std::string_view toString(FarmRole role);

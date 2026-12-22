@@ -28,9 +28,6 @@ const std::map<std::string, Access>& table() {
 
       {"user.list", Access::Admin},
       {"farm.create", Access::Admin},
-      {"farm_member.list", Access::Admin},
-      {"farm_member.set", Access::Admin},
-      {"farm_member.delete", Access::Admin},
       {"device_credential.rotate", Access::Admin},
       {"device_credential.revoke", Access::Admin},
       // Firmware is global: a rollout reaches devices of several farms (A10)
@@ -49,6 +46,10 @@ const std::map<std::string, Access>& table() {
 
       {"farm.list", Access::Farm},
       {"farm.get", Access::Farm},
+      // An admin, or the farm's owner (FarmMemberService)
+      {"farm_member.list", Access::Farm},
+      {"farm_member.set", Access::Farm},
+      {"farm_member.delete", Access::Farm},
       {"farm.update", Access::Farm},
       {"farm.delete", Access::Farm},
       {"field.list", Access::Farm},

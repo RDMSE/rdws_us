@@ -17,7 +17,7 @@ class IFarmAccess {
 public:
   virtual ~IFarmAccess() = default;
 
-  // "operator", "viewer", or "" when the user has no row for the farm
+  // "owner", "operator", "viewer", or "" when the user has no row for the farm
   [[nodiscard]] virtual rdws::types::ServiceResult<std::string>
   roleOf(const std::string& userId, const std::string& farmPublicId) = 0;
   // The public ids of the farms the user has a row for

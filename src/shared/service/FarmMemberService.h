@@ -9,6 +9,7 @@
 #include "../utils/farm_access.h"
 #include "client/IUserDirectory.h"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -38,23 +39,36 @@ public:
   // The farms the caller sees, each with access set (empty for another service)
   [[nodiscard]] std::vector<Farm> visibleFarms(const rdws::utils::Caller& caller);
 
-  // 404 for an unknown farm
+  // The members are managed by an admin, or by an owner of the farm, who adds, changes and
+  // removes operators and viewers but leaves owners, themselves included, to an admin. Each call:
+  // 404 for an unknown farm, then 403 for a caller below owner, before any user is looked up.
+
   [[nodiscard]] rdws::types::ServiceResult<std::vector<MemberView>>
-  list(const std::string& farmPublicId);
-  // Adds the user or changes their role. 404 for an unknown farm or user; 400 for an admin (who
-  // already sees every farm) or a role other than operator and viewer.
+  list(const std::string& farmPublicId, const rdws::utils::Caller& caller);
+  // Adds the user or changes their role. 404 for an unknown user; 400 for an admin (who already
+  // sees every farm) or a role other than owner, operator and viewer; 403 for what only an admin
+  // may do.
   [[nodiscard]] rdws::types::ServiceResult<MemberView>
   set(const std::string& farmPublicId, const std::string& username, const std::string& role,
-      const std::string& updatedBy);
-  // 404 for an unknown farm or user, or one who isn't a member
+      const rdws::utils::Caller& caller, const std::string& updatedBy);
+  // 404 for an unknown user, or one who isn't a member; 403 as for set
   [[nodiscard]] rdws::types::OperationResult remove(const std::string& farmPublicId,
-                                                    const std::string& username);
+                                                    const std::string& username,
+                                                    const rdws::utils::Caller& caller);
 
 private:
   IFarmRepository& farms_;
   IFarmMemberRepository& members_;
   rdws::auth::IUserDirectory& users_;
 
+  // The 404 of an unknown farm or the 403 of a caller below owner, if any
+  [[nodiscard]] std::optional<rdws::types::OperationResult>
+  refuseManager(const std::string& farmPublicId, const rdws::utils::Caller& caller);
+  // What an owner may not do to this user's row (only an admin may): an owner's row, their own,
+  // or naming an owner (`role`, when setting). Nothing for an admin.
+  [[nodiscard]] std::optional<rdws::types::OperationResult>
+  refuseForOwner(const std::string& farmPublicId, const rdws::utils::Caller& caller,
+                 const rdws::auth::UserRef& user, const std::string& role);
   // The user with that name, or the error to give back (404 when there is none)
   [[nodiscard]] rdws::types::ServiceResult<rdws::auth::UserRef>
   findUser(const std::string& username);

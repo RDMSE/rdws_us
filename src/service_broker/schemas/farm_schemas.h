@@ -94,7 +94,7 @@ const std::string FARM_MEMBER_SET_SCHEMA = R"({
         "type": "object",
         "title": "farm_member.set",
         "properties": {
-            "role": { "type": "string", "enum": ["operator", "viewer"] }
+            "role": { "type": "string", "enum": ["owner", "operator", "viewer"] }
         },
         "required": ["role"]
     })";

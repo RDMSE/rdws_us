@@ -15,7 +15,7 @@ namespace rdws::farm {
 
 struct FarmMember {
   std::string userId;
-  std::string role; // "operator" or "viewer"
+  std::string role; // "owner", "operator" or "viewer"
   std::string updatedAt;
   std::string updatedBy;
 };

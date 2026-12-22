@@ -20,5 +20,6 @@ auth:bearer {
 }
 
 docs {
-  Admin only. 404 when the user isn't a member of the farm.
+  An admin, or the farm's owner for an operator or a viewer (only an admin removes an owner,
+  and an owner can't remove themselves: 403). 404 when the user isn't a member of the farm.
 }

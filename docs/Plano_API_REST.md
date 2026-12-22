@@ -23,17 +23,17 @@ a tabela `users`. Criar usuário, trocar senha e desativar continuam no `scripts
 
 ---
 
-### Acesso por fazenda (RDWS-342, RDWS-344, `apiVersion` 6, `docs/Plano_Acesso_Fazendas.md`)
+### Acesso por fazenda (RDWS-342, RDWS-344, RDWS-349, `apiVersion` 7, `docs/Plano_Acesso_Fazendas.md`)
 
 O `admin` vê todas as fazendas. Os outros veem só as fazendas de que são membros (`farm_members`), com
-o papel daquela fazenda, `operator` ou `viewer`. Fora dela, `403` "Forbidden: no access to this farm";
+o papel daquela fazenda, `owner`, `operator` ou `viewer`. Fora dela, `403` "Forbidden: no access to this farm";
 uma fazenda que não existe continua `404`. A V28 deu a cada usuário que não é admin, ativo ou não, uma
 linha em cada fazenda que já existia, com o papel que ele tinha.
 
 A regra vale para tudo o que fica abaixo da fazenda: talhões, devices, sensores, leituras, config e
 diagnóstico do device. O `viewer` lê, e o `operator` também cria, edita e apaga talhões, devices e
-sensores da fazenda e muda a config dos devices dela. Criar e apagar a fazenda, os membros, as
-credenciais dos devices e o firmware continuam só com o `admin`.
+sensores da fazenda e muda a config dos devices dela. O `owner` faz o mesmo e gerencia os membros da
+fazenda. Criar e apagar a fazenda, as credenciais dos devices e o firmware continuam só com o `admin`.
 
 - **Por id** (`GET /devices/{id}`, `PUT /sensors/{id}`, `/sensors/{id}/readings`...): `403` fora da
   fazenda, `404` para um id que não existe.
@@ -73,11 +73,14 @@ os outros. Vai para o log com quem pediu.
 | POST     | /farms        | farm.create     | Cria nova fazenda, sem membros. **Só admin** |
 | PUT      | /farms/{id}   | farm.update     | Atualiza fazenda. `operator` daquela fazenda, ou admin |
 | DELETE   | /farms/{id} | farm.delete | Prévia do que vai junto, para quem vê a fazenda; `?preview=false` remove (admin) |
-| GET      | /farms/{id}/members | farm_member.list | `[{username, role, active, updated_at, updated_by}]`, por nome. **Só admin** |
-| PUT      | /farms/{id}/members/{username} | farm_member.set | `{"role": "operator" \| "viewer"}`: acrescenta ou troca o papel, devolve o membro. **Só admin** |
-| DELETE   | /farms/{id}/members/{username} | farm_member.delete | Tira o membro. **Só admin** |
+| GET      | /farms/{id}/members | farm_member.list | `[{username, role, active, updated_at, updated_by}]`, por nome. Admin, ou `owner` daquela fazenda |
+| PUT      | /farms/{id}/members/{username} | farm_member.set | `{"role": "owner" \| "operator" \| "viewer"}`: acrescenta ou troca o papel, devolve o membro. Admin, ou `owner` daquela fazenda para `operator` e `viewer` |
+| DELETE   | /farms/{id}/members/{username} | farm_member.delete | Tira o membro. Admin, ou `owner` daquela fazenda para `operator` e `viewer` |
 
-`access` é o papel de quem pede naquela fazenda: `admin`, `operator` ou `viewer`. Um usuário desativado
+`access` é o papel de quem pede naquela fazenda: `admin`, `owner`, `operator` ou `viewer`. O `owner` faz o
+que o `operator` faz e gerencia os membros, mas só o admin nomeia, troca ou tira um `owner`, e um `owner`
+não mexe na própria linha (`403`). O `owner` escolhe quem adicionar pelo nome exato, porque `GET /users`
+continua só do admin. Um usuário desativado
 continua membro, e volta a ver as fazendas dele se for ativado de novo. Acrescentar um admin dá `400`,
 porque ele já vê tudo; usuário, fazenda ou membro inexistente dá `404`.
 

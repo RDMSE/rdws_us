@@ -26,6 +26,8 @@ body:json {
 }
 
 docs {
-  Admin only. Adds the user to the farm, or changes their role (`operator` or `viewer`), and
-  returns the member. An admin can't be added (400): they already see every farm.
+  An admin, or the farm's owner. Adds the user to the farm, or changes their role (`owner`,
+  `operator` or `viewer`), and returns the member. Only an admin names or changes an owner, and an
+  owner can't change their own row (403). The owner types the exact username (GET /users is
+  admin only). An admin can't be added (400): they already see every farm. Any other role is 400.
 }

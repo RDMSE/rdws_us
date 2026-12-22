@@ -86,13 +86,15 @@ public:
   }
 };
 
-// Users 1 (rdias, admin), 7 (ana, operator), 8 (bia, viewer, inactive)
+// Users 1 (rdias, admin), 7 (ana, operator), 8 (bia, viewer, inactive), 9 (caio), 10 (dora)
 class FakeUsers : public IUserDirectory {
 public:
   bool down = false;
   std::vector<UserRef> users = {{.id = "1", .username = "rdias", .role = "admin", .active = true},
                                 {.id = "7", .username = "ana", .role = "operator", .active = true},
-                                {.id = "8", .username = "bia", .role = "viewer", .active = false}};
+                                {.id = "8", .username = "bia", .role = "viewer", .active = false},
+                                {.id = "9", .username = "caio", .role = "viewer", .active = true},
+                                {.id = "10", .username = "dora", .role = "viewer", .active = true}};
 
   rdws::types::ServiceResult<std::vector<UserRef>> byUsername(const std::string& name) override {
     if (down) {
@@ -125,6 +127,7 @@ const Caller kService{};
 const Caller kAdmin{.http = true, .admin = true, .userId = "1"};
 const Caller kAna{.http = true, .admin = false, .userId = "7"};
 const Caller kApiKey{.http = true, .admin = false, .userId = ""};
+const Caller kCaio{.http = true, .admin = false, .userId = "9"};
 
 class FarmMemberServiceTest : public ::testing::Test {
 protected:
@@ -174,7 +177,7 @@ TEST_F(FarmMemberServiceTest, VisibleFarms) {
 TEST_F(FarmMemberServiceTest, ListShowsNamesSortedWithoutIds) {
   members.rows[{kFarmA, "8"}] = "viewer";
   members.rows[{kFarmA, "7"}] = "operator";
-  const auto result = svc.list(kFarmA);
+  const auto result = svc.list(kFarmA, kAdmin);
   ASSERT_TRUE(result.isSuccess());
   const auto& list = result.getData();
   ASSERT_EQ(list.size(), 2U);
@@ -186,59 +189,136 @@ TEST_F(FarmMemberServiceTest, ListShowsNamesSortedWithoutIds) {
 }
 
 TEST_F(FarmMemberServiceTest, ListUnknownFarm) {
-  EXPECT_EQ(svc.list(kUnknownFarm).getStatusCode(), 404);
+  EXPECT_EQ(svc.list(kUnknownFarm, kAdmin).getStatusCode(), 404);
 }
 
 TEST_F(FarmMemberServiceTest, ListWhenAuthIsDown) {
   members.rows[{kFarmA, "7"}] = "operator";
   users.down = true;
-  EXPECT_EQ(svc.list(kFarmA).getStatusCode(), 503);
+  EXPECT_EQ(svc.list(kFarmA, kAdmin).getStatusCode(), 503);
 }
 
 TEST_F(FarmMemberServiceTest, SetAddsThenChanges) {
-  auto added = svc.set(kFarmA, "ana", "viewer", "rdias");
+  auto added = svc.set(kFarmA, "ana", "viewer", kAdmin, "rdias");
   ASSERT_TRUE(added.isSuccess());
   EXPECT_EQ(added.getData().username, "ana");
   EXPECT_EQ(added.getData().role, "viewer");
   EXPECT_EQ(added.getData().updatedBy, "rdias");
   EXPECT_EQ(members.rows.at({kFarmA, "7"}), "viewer");
 
-  ASSERT_TRUE(svc.set(kFarmA, "ana", "operator", "rdias").isSuccess());
+  ASSERT_TRUE(svc.set(kFarmA, "ana", "operator", kAdmin, "rdias").isSuccess());
   EXPECT_EQ(members.rows.at({kFarmA, "7"}), "operator");
   EXPECT_EQ(members.rows.size(), 1U);
 }
 
 TEST_F(FarmMemberServiceTest, SetAnInactiveUser) {
-  const auto result = svc.set(kFarmB, "bia", "viewer", "rdias");
+  const auto result = svc.set(kFarmB, "bia", "viewer", kAdmin, "rdias");
   ASSERT_TRUE(result.isSuccess());
   EXPECT_FALSE(result.getData().active);
 }
 
 TEST_F(FarmMemberServiceTest, SetRefusals) {
-  const auto admin = svc.set(kFarmA, "rdias", "operator", "rdias");
+  const auto admin = svc.set(kFarmA, "rdias", "operator", kAdmin, "rdias");
   EXPECT_EQ(admin.getStatusCode(), 400);
   EXPECT_EQ(admin.getErrorMessage(), "Invalid field: username is an admin, who already sees every farm");
 
-  const auto role = svc.set(kFarmA, "ana", "admin", "rdias");
+  const auto role = svc.set(kFarmA, "ana", "admin", kAdmin, "rdias");
   EXPECT_EQ(role.getStatusCode(), 400);
-  EXPECT_EQ(role.getErrorMessage(), "Invalid field: role must be operator or viewer");
+  EXPECT_EQ(role.getErrorMessage(), "Invalid field: role must be owner, operator or viewer");
 
-  const auto user = svc.set(kFarmA, "nobody", "viewer", "rdias");
+  const auto user = svc.set(kFarmA, "nobody", "viewer", kAdmin, "rdias");
   EXPECT_EQ(user.getStatusCode(), 404);
   EXPECT_EQ(user.getErrorMessage(), "User not found");
 
-  EXPECT_EQ(svc.set(kUnknownFarm, "ana", "viewer", "rdias").getStatusCode(), 404);
+  EXPECT_EQ(svc.set(kUnknownFarm, "ana", "viewer", kAdmin, "rdias").getStatusCode(), 404);
   EXPECT_TRUE(members.rows.empty());
 }
 
 TEST_F(FarmMemberServiceTest, Remove) {
   members.rows[{kFarmA, "7"}] = "operator";
-  EXPECT_TRUE(svc.remove(kFarmA, "ana").isSuccess());
+  EXPECT_TRUE(svc.remove(kFarmA, "ana", kAdmin).isSuccess());
   EXPECT_TRUE(members.rows.empty());
 
-  const auto again = svc.remove(kFarmA, "ana");
+  const auto again = svc.remove(kFarmA, "ana", kAdmin);
   EXPECT_EQ(again.getStatusCode(), 404);
   EXPECT_EQ(again.getErrorMessage(), "Member not found");
-  EXPECT_EQ(svc.remove(kFarmA, "nobody").getStatusCode(), 404);
-  EXPECT_EQ(svc.remove(kUnknownFarm, "ana").getStatusCode(), 404);
+  EXPECT_EQ(svc.remove(kFarmA, "nobody", kAdmin).getStatusCode(), 404);
+  EXPECT_EQ(svc.remove(kUnknownFarm, "ana", kAdmin).getStatusCode(), 404);
+}
+
+TEST_F(FarmMemberServiceTest, AnOwnerIsAnOperatorWhoManagesMembers) {
+  members.rows[{kFarmA, "9"}] = "owner";
+  EXPECT_EQ(svc.access(kFarmA, kCaio), FarmRole::Owner);
+  EXPECT_GE(svc.access(kFarmA, kCaio), FarmRole::Operator);
+  EXPECT_LT(svc.access(kFarmA, kCaio), FarmRole::Admin);
+}
+
+TEST_F(FarmMemberServiceTest, AnOwnerManagesOperatorsAndViewersOfTheirFarm) {
+  members.rows[{kFarmA, "9"}] = "owner";
+  const auto added = svc.set(kFarmA, "ana", "viewer", kCaio, "caio");
+  ASSERT_TRUE(added.isSuccess()) << added.getErrorMessage();
+  EXPECT_EQ(added.getData().updatedBy, "caio");
+  ASSERT_TRUE(svc.set(kFarmA, "ana", "operator", kCaio, "caio").isSuccess());
+  EXPECT_EQ(members.rows.at({kFarmA, "7"}), "operator");
+
+  const auto list = svc.list(kFarmA, kCaio);
+  ASSERT_TRUE(list.isSuccess());
+  EXPECT_EQ(list.getData().size(), 2U);
+
+  EXPECT_TRUE(svc.remove(kFarmA, "ana", kCaio).isSuccess());
+  EXPECT_FALSE(members.rows.contains({kFarmA, "7"}));
+}
+
+TEST_F(FarmMemberServiceTest, OnlyAnAdminNamesOrChangesAnOwner) {
+  members.rows[{kFarmA, "9"}] = "owner";
+  members.rows[{kFarmA, "10"}] = "owner";
+  members.rows[{kFarmA, "7"}] = "viewer";
+
+  const auto naming = svc.set(kFarmA, "ana", "owner", kCaio, "caio");
+  EXPECT_EQ(naming.getStatusCode(), 403);
+  EXPECT_EQ(naming.getErrorMessage(), "Forbidden: only an admin names a farm owner");
+  EXPECT_EQ(members.rows.at({kFarmA, "7"}), "viewer");
+
+  const auto demoting = svc.set(kFarmA, "dora", "viewer", kCaio, "caio");
+  EXPECT_EQ(demoting.getStatusCode(), 403);
+  EXPECT_EQ(demoting.getErrorMessage(), "Forbidden: only an admin changes a farm owner");
+  EXPECT_EQ(svc.remove(kFarmA, "dora", kCaio).getStatusCode(), 403);
+  EXPECT_EQ(members.rows.at({kFarmA, "10"}), "owner");
+
+  // The admin does all of it
+  EXPECT_TRUE(svc.set(kFarmA, "ana", "owner", kAdmin, "rdias").isSuccess());
+  EXPECT_TRUE(svc.set(kFarmA, "dora", "viewer", kAdmin, "rdias").isSuccess());
+  EXPECT_TRUE(svc.remove(kFarmA, "caio", kAdmin).isSuccess());
+}
+
+TEST_F(FarmMemberServiceTest, AnOwnerLeavesTheirOwnRowAlone) {
+  members.rows[{kFarmA, "9"}] = "owner";
+  const auto self = svc.set(kFarmA, "caio", "viewer", kCaio, "caio");
+  EXPECT_EQ(self.getStatusCode(), 403);
+  EXPECT_EQ(self.getErrorMessage(), "Forbidden: an owner can't change their own membership");
+  EXPECT_EQ(svc.remove(kFarmA, "caio", kCaio).getStatusCode(), 403);
+  EXPECT_EQ(members.rows.at({kFarmA, "9"}), "owner");
+}
+
+TEST_F(FarmMemberServiceTest, MembersAreForAnAdminOrTheFarmsOwner) {
+  members.rows[{kFarmA, "9"}] = "owner";
+  members.rows[{kFarmB, "9"}] = "operator";
+  members.rows[{kFarmB, "7"}] = "viewer";
+
+  // An operator of the farm, and the owner of another, get 403 before any user is looked up
+  users.down = true;
+  const auto list = svc.list(kFarmB, kCaio);
+  EXPECT_EQ(list.getStatusCode(), 403);
+  EXPECT_EQ(list.getErrorMessage(), "Forbidden: admin or farm owner role required");
+  EXPECT_EQ(svc.set(kFarmB, "ana", "operator", kCaio, "caio").getStatusCode(), 403);
+  EXPECT_EQ(svc.remove(kFarmB, "ana", kCaio).getStatusCode(), 403);
+  EXPECT_EQ(members.rows.at({kFarmB, "7"}), "viewer");
+
+  const auto stranger = svc.list(kFarmA, kAna);
+  EXPECT_EQ(stranger.getStatusCode(), 403);
+  EXPECT_EQ(stranger.getErrorMessage(), "Forbidden: no access to this farm");
+  EXPECT_EQ(svc.list(kFarmA, kApiKey).getStatusCode(), 403);
+
+  // An unknown farm is 404 first, as on every other route
+  EXPECT_EQ(svc.list(kUnknownFarm, kCaio).getStatusCode(), 404);
 }
