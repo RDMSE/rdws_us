@@ -1,7 +1,7 @@
 # Backlog — rdws_us (backend)
 
 Pendências consolidadas dos planos deste repositório, em 2026-10-07 (revisado em 2026-10-09,
-2026-10-28, 2026-11-05 e 2026-11-10). Cada item aponta o
+2026-10-28, 2026-11-05, 2026-11-10 e 2026-12-23). Cada item aponta o
 plano de origem, onde estão o contexto e as decisões. Ao concluir um item, marque-o no plano
 de origem e remova-o daqui. O backlog do firmware fica em
 `rdws_weather_node/docs/Backlog.md`.
@@ -46,11 +46,12 @@ Origem: `docs/Plano_Gateway_HTTP.md`.
 | P3 | Metadados livres do device (`devices.metadata JSONB`) | Fabricante, série, modelo |
 | P3 | `PATCH /farms/{id}` e `PATCH /devices/{id}` (todos os campos opcionais) | O `PUT` mistura semânticas: o `farm.update` exige `name` e o `device.update` exige `type` e `status`, que são sempre sobrescritos, enquanto `timezone` e `elevation_m` seguem "ausente mantém" (RDWS-182). Para mudar só o fuso ou a altitude, o cliente reenvia o resto. Importa quando o `rdws_web` editar campos soltos |
 | P3 | Pool de conexões nos serviços de API | Hoje cada serviço tem uma conexão e atende um request por vez (RDWS-258). Revisitar quando o `rdws_web` trouxer usuários simultâneos, ou quando a espera pela trava aparecer nas métricas |
-| P3 | Testes de carga leve com várias capabilities simultâneas | Fase 5 |
+| P3 | Testes de carga leve com várias capabilities simultâneas | Fase 5. [RDWS-27](https://github.com/RDMSE/rdws_us/issues/27) |
 | P3 | Link painel → logs do request no Grafana | Fase 11 |
 | P3 | Sync de `routes.json` também no `deploy-prod.yml` | Já existe no QA |
 | P3 | Rotas (`EventRouter`) e `GatewayConfig` no banco | "Exceção já decidida" da Fase 14, sem esperar a multi-instância. Rotas do repo entram por migration Flyway (remover uma rota = migration com `DELETE`); coluna `source` (`repo`/`runtime`) separa as criadas via `POST /routes`. Substitui o `sync_gateway_routes.py` e a semeadura do `docker-entrypoint.sh`. Até lá, o QA mantém `POST`/`PUT`/`DELETE /devices/{id}/config` (removidas no RDWS-16) — apagar à mão com token admin |
-| P3 | Fase 14: multi-instância (discovery compartilhado, métricas agregadas) | Por último, sem data. A parte de config no banco está no item acima |
+| P3 | Fase 14: multi-instância (discovery compartilhado, métricas agregadas) | Por último, sem data. A parte de config no banco está no item acima. [RDWS-37](https://github.com/RDMSE/rdws_us/issues/37) |
+| P3 | Remover o `example_service` | Demo antiga que compila em todo build e é tocada por toda mudança transversal; o `tools/new_subproject.sh` e o `farm_service` mostram o padrão atual. [RDWS-218](https://github.com/RDMSE/rdws_us/issues/218) |
 | P3 | Auditoria mais ampla (tabela de audit log) | Avaliação, depois do `rdws_web`, quando houver usuários alterando dados e uma tela para o histórico. Até lá, o rastro é o `updated_by` e, para os deletes, a linha de log com quem pediu e o que foi apagado (RDWS-251) |
 | P3 | Testes do gateway instáveis em `ctest -j` | Cada caso é um processo (`gtest_discover_tests`) e vários usam portas e sockets fixos, então colidem em paralelo (`ServiceReconnects_SameId`, `Invoke_CallerReachesResponder`). Em série passam. Dar uma porta por teste, como no `test_coap_dtls_client.cpp`, ou `RUN_SERIAL`. Parte das falhas era a corrida do RDWS-184 (resposta antes do `waitForResponse`, corrigida); em 2026-11-11 ainda falhou 1 de 3 rodadas com `-j4` (`Invoke_CallerReachesResponder`), então as portas fixas continuam. Em 2026-12-10, já com as threads de leitura do broker juntadas no `stop()` (RDWS-271), `-j8` ainda falhou 2 de 3 rodadas (`ServiceReconnects_SameId`, `HttpE2ETest`): não era essa a causa |
 
@@ -61,8 +62,10 @@ Origem: `docs/Plano_Deployment.md`.
 | Prio | Item | Observação |
 |---|---|---|
 | P2 | Provisionar a VPS e o primeiro deploy de produção | Fora do alcance de automação |
+| P2 | Release por tag SemVer estrita e deploy de produção com aprovação | [RDWS-186](https://github.com/RDMSE/rdws_us/issues/186). Filtro `vX.Y.Z` no `rdws_version.sh` e no `ci.yml`, job de produção depois do `push-ghcr` com aprovação manual, `deploy-prod.yml` vira rollback |
+| P3 | Instalação na máquina do cliente | Mesmo software da VPS, só a config muda (decidido em 2026-12-02). Pontos a decidir: endpoint e PSK da estação por provisionamento, não por build de firmware; quem assina as imagens de OTA (provavelmente nós, distribuídas pelo servidor do cliente); canal de notificação sem internet (o Telegram e o SNTP precisam dela); segredos e tokens na máquina do cliente |
 | P2 | Endpoint CoAP público na VPS + relay UDP para o QA (§2.2) | Quando a primeira estação sair da bancada |
-| P2 | Tempo de CI/deploy | Cada merge compila tudo três vezes: o CI (estágio `builder` com testes), o `push-ghcr` (9 builds em série) e o deploy de QA (`docker compose up --build`, mais o `qa_simulators.sh`). O `COPY . .` antes do `cmake` invalida o build inteiro a cada commit, até um só de docs, e as dependências do `FetchContent` são baixadas e compiladas de novo. Opções, da que mais rende: (1) o deploy usa as imagens `:qa` do GHCR com `docker compose pull`, como o de produção, e o `push-ghcr` passa a incluir ingestion, reading_writer e simulador; (2) `ccache` com cache mount do BuildKit; (3) dependências numa camada própria antes de copiar o código; (4) `docs/`, `bruno/` e `infra/` no `.dockerignore`. Medir antes a duração de cada passo nos runs do Actions |
+| P3 | Tempo de build da imagem | O grosso saiu com a RDWS-205 e a RDWS-210: uma imagem para todos os serviços, construída uma vez no CI, o deploy de QA puxando pelo SHA e o `.dockerignore` sem docs, Bruno e infra. Falta o `COPY . .` antes do `cmake`, que ainda recompila tudo a cada commit de código: `ccache` com cache mount do BuildKit, ou as dependências do `FetchContent` numa camada própria |
 | P3 | Secret `GRAFANA_ADMIN_PASSWORD` no environment `qa` e no `.env.qa` gerado | Hoje cai no padrão se o volume do Grafana se perder |
 | P3 | Habilitar "Log volume" no Loki (`volume_enabled`) | Backlog |
 
