@@ -9,6 +9,7 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
 
 | `rdws_us` | API (`apiVersion`) | Schema (Flyway) | `rdws_web` | Estação (`rdws_weather_node`) |
 |---|---|---|---|---|
+| v0.8.0 | 7 | V29 | `main` de 2026-12-22 (ainda sem versões) | SenML JSON, CoAP Content-Format 110 (`Plano_Telemetria.md`); OTA com MCUboot e `ota` declarado (`Plano_OTA.md`) |
 | v0.7.0 | 6 | V28 | `main` de 2026-12-21 (ainda sem versões) | SenML JSON, CoAP Content-Format 110 (`Plano_Telemetria.md`); OTA com MCUboot e `ota` declarado (`Plano_OTA.md`) |
 | v0.6.0 | 5 | V27 | `main` de 2026-12-18 (ainda sem versões) | SenML JSON, CoAP Content-Format 110 (`Plano_Telemetria.md`); OTA com MCUboot e `ota` declarado (`Plano_OTA.md`) |
 | v0.5.0 | 3 | V24 | — (não iniciado) | SenML JSON, CoAP Content-Format 110 (`Plano_Telemetria.md`); OTA com MCUboot e `ota` declarado (`Plano_OTA.md`) |
@@ -18,6 +19,32 @@ links no fim do arquivo); as anteriores ao fluxo de issues não têm referência
 | v0.3.0 | 2 | V22 | — (não iniciado) | SenML JSON, CoAP Content-Format 110 (`Plano_Telemetria.md`) |
 | v0.2.0 | 2 | V22 | — (não iniciado) | SenML JSON, CoAP Content-Format 110 (`Plano_Telemetria.md`) |
 | v0.1.0 | 1 | V16 | — (não iniciado) | SenML JSON, CoAP Content-Format 110 (`Plano_Telemetria.md`) |
+
+## [v0.8.0] — 2026-12-23
+
+O papel de dono da fazenda, que gerencia os membros dela, `apiVersion` 7, e a Fase 13c concluída.
+Schema até V29.
+
+**Ao atualizar:**
+- A V29 roda no deploy. Ela passa `farm_members.role` para um tipo novo, `farm_role` (`owner`,
+  `operator`, `viewer`), e mantém todas as linhas. Ninguém vira dono.
+- O `owner` de uma fazenda faz o que o `operator` dela faz e também lista, adiciona, troca e tira os
+  operadores e leitores. Só o admin nomeia, troca ou tira um dono, e um dono não mexe na própria linha.
+- As rotas de membros passam a aceitar o dono da fazenda, e o `403` delas diz "admin or farm owner role
+  required". `access` e o `role` de um membro podem vir como `owner`.
+- `GET /users` continua só do admin, então o dono digita o nome de usuário exato.
+- Antes de nomear o primeiro dono, leve o `rdws_enviro` para a v0.8.0. Na v0.7.0 ele trata o dono como
+  sem acesso aos eventos, alarmes e regras da fazenda.
+
+### Adicionado
+- Papel `owner` por fazenda (migration V29, tipo `farm_role`). `GET`, `PUT` e `DELETE
+  /farms/{id}/members` aceitam o dono daquela fazenda para operadores e leitores ([RDWS-349]).
+
+### Alterado
+- **`apiVersion` 7.** `access` em `GET /farms` e `GET /farms/{id}`, e o `role` dos membros, podem ser
+  `owner`. O dono passa em toda checagem de `operator`, e não nas que são só do admin ([RDWS-349]).
+- A Fase 13c está concluída: as quatro entregas do `docs/Plano_Acesso_Fazendas.md` estão no QA, com o
+  `rdws_enviro` e o console ([RDWS-189]).
 
 ## [v0.7.0] — 2026-12-21
 
@@ -533,6 +560,8 @@ fica no repositório privado está em `docs/Backlog.md` e na memória do plano).
 [RDWS-304]: https://github.com/RDMSE/rdws_us/issues/304
 [RDWS-342]: https://github.com/RDMSE/rdws_us/issues/342
 [RDWS-344]: https://github.com/RDMSE/rdws_us/issues/344
+[RDWS-349]: https://github.com/RDMSE/rdws_us/issues/349
+[RDWS-189]: https://github.com/RDMSE/rdws_us/issues/189
 [RDWS-308]: https://github.com/RDMSE/rdws_us/issues/308
 [RDWS-310]: https://github.com/RDMSE/rdws_us/issues/310
 [RDWS-311]: https://github.com/RDMSE/rdws_us/issues/311
